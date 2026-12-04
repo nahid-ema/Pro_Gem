@@ -104,4 +104,25 @@ export function handleFirestoreError(
   return errInfo;
 }
 
+/**
+ * Recursively removes keys with `undefined` values so Firestore setDoc/updateDoc
+ * never throws "Unsupported field value: undefined".
+ */
+export function sanitizeForFirestore<T>(data: T): T {
+  if (Array.isArray(data)) {
+    return data.map((item) => sanitizeForFirestore(item)) as unknown as T;
+  }
+  if (data !== null && typeof data === 'object') {
+    const cleaned: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
+      if (value !== undefined) {
+        cleaned[key] = sanitizeForFirestore(value);
+      }
+    }
+    return cleaned as T;
+  }
+  return data;
+}
+
 export { app, db, auth, isFirebaseInitialized, initErrorMessage };
+

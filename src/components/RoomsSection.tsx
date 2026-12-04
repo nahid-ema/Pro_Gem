@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Room, Tenant, Language } from '../types';
 import { getTranslation } from '../data/translations';
 import { matchesQuery } from '../lib/search';
+import { ConfirmDialogOptions } from './ConfirmModal';
 
 interface RoomsSectionProps {
   rooms: Room[];
@@ -11,6 +12,7 @@ interface RoomsSectionProps {
   onAddRoom: (room: Omit<Room, 'id'>) => void;
   onUpdateRoom: (id: string, room: Omit<Room, 'id'>) => void;
   onDeleteRoom: (id: string) => void;
+  onRequestConfirm?: (options: ConfirmDialogOptions) => void;
 }
 
 export const RoomsSection: React.FC<RoomsSectionProps> = ({
@@ -21,6 +23,7 @@ export const RoomsSection: React.FC<RoomsSectionProps> = ({
   onAddRoom,
   onUpdateRoom,
   onDeleteRoom,
+  onRequestConfirm,
 }) => {
   const t = getTranslation(language);
 
@@ -33,6 +36,7 @@ export const RoomsSection: React.FC<RoomsSectionProps> = ({
   const [waterBill, setWaterBill] = useState('');
   const [wasteBill, setWasteBill] = useState('');
   const [meterNo, setMeterNo] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
 
   const calcPackageTotal = (
     rent: number = 0,
@@ -56,6 +60,7 @@ export const RoomsSection: React.FC<RoomsSectionProps> = ({
     setWaterBill('');
     setWasteBill('');
     setMeterNo('');
+    setFormError(null);
     setIsFormOpen(false);
   };
 
@@ -67,15 +72,34 @@ export const RoomsSection: React.FC<RoomsSectionProps> = ({
     setWaterBill(String(rm.waterBill || ''));
     setWasteBill(String(rm.wasteBill || ''));
     setMeterNo(rm.meterNo || '');
+    setFormError(null);
     setIsFormOpen(true);
   };
 
+  const safeRooms = Array.isArray(rooms) ? rooms : [];
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!roomNo.trim()) return;
+    const cleanRoomNo = roomNo.trim();
+    if (!cleanRoomNo) return;
+
+    const duplicate = safeRooms.find(
+      (r) =>
+        r &&
+        r.id !== editingId &&
+        (r.roomNo || '').trim().toLowerCase() === cleanRoomNo.toLowerCase()
+    );
+    if (duplicate) {
+      setFormError(
+        language === 'bn'
+          ? `রুম "${cleanRoomNo}" ইতিমধ্যেই তালিকায় রয়েছে।`
+          : `Room "${cleanRoomNo}" already exists.`
+      );
+      return;
+    }
 
     const payload = {
-      roomNo: roomNo.trim(),
+      roomNo: cleanRoomNo,
       rentAmount: Number(rentAmount) || 0,
       gasBill: Number(gasBill) || 0,
       waterBill: Number(waterBill) || 0,
@@ -92,8 +116,6 @@ export const RoomsSection: React.FC<RoomsSectionProps> = ({
     resetForm();
   };
 
-  const safeRooms = Array.isArray(rooms) ? rooms : [];
-
   const filteredRooms = safeRooms
     .filter((rm) => {
       if (!rm) return false;
@@ -108,10 +130,10 @@ export const RoomsSection: React.FC<RoomsSectionProps> = ({
     })
     .sort((a, b) => (a.roomNo || '').localeCompare(b.roomNo || '', undefined, { numeric: true }));
 
-  const totalRent = safeRooms.reduce((acc, r) => acc + (r?.rentAmount || 0), 0);
-  const totalGas = safeRooms.reduce((acc, r) => acc + (r?.gasBill || 0), 0);
-  const totalWater = safeRooms.reduce((acc, r) => acc + (r?.waterBill || 0), 0);
-  const totalWaste = safeRooms.reduce((acc, r) => acc + (r?.wasteBill || 0), 0);
+  const totalRent = filteredRooms.reduce((acc, r) => acc + (r?.rentAmount || 0), 0);
+  const totalGas = filteredRooms.reduce((acc, r) => acc + (r?.gasBill || 0), 0);
+  const totalWater = filteredRooms.reduce((acc, r) => acc + (r?.waterBill || 0), 0);
+  const totalWaste = filteredRooms.reduce((acc, r) => acc + (r?.wasteBill || 0), 0);
   const grandTotalAll = totalRent + totalGas + totalWater + totalWaste;
 
   const formatCurrency = (val: number) => `${t.currencySymbol}${val.toLocaleString()}`;
@@ -151,10 +173,18 @@ export const RoomsSection: React.FC<RoomsSectionProps> = ({
                 type="text"
                 required
                 value={roomNo}
-                onChange={(e) => setRoomNo(e.target.value)}
+                onChange={(e) => {
+                  setRoomNo(e.target.value);
+                  if (formError) setFormError(null);
+                }}
                 placeholder={t.rNoPh}
                 className="w-full px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs md:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
               />
+              {formError && (
+                <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 mt-1">
+                  {formError}
+                </p>
+              )}
             </div>
 
             <div>
@@ -330,7 +360,16 @@ export const RoomsSection: React.FC<RoomsSectionProps> = ({
                         </button>
                         <button
                           onClick={() => {
-                            if (confirm(t.deleteConfirm)) onDeleteRoom(rm.id);
+                            if (onRequestConfirm) {
+                              onRequestConfirm({
+                                title: language === 'bn' ? 'রুম মুছুন' : 'Delete Room',
+                                message: `${t.deleteConfirm} (${t.roomText} ${rm.roomNo})`,
+                                variant: 'danger',
+                                onConfirm: () => onDeleteRoom(rm.id),
+                              });
+                            } else {
+                              onDeleteRoom(rm.id);
+                            }
                           }}
                           className="p-2 rounded-lg text-slate-400 hover:text-rose-600 dark:text-slate-500 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/30 transition-colors cursor-pointer"
                           title={t.delete}
@@ -346,11 +385,11 @@ export const RoomsSection: React.FC<RoomsSectionProps> = ({
           </tbody>
 
           {/* Column Summary Footer */}
-          {rooms.length > 0 && (
+          {filteredRooms.length > 0 && (
             <tfoot>
               <tr className="bg-slate-50 dark:bg-slate-800/80 font-bold text-slate-900 dark:text-white border-t border-slate-200 dark:border-slate-800">
                 <td className="py-3 px-4">
-                  {t.totalRow} ({rooms.length})
+                  {t.totalRow} ({filteredRooms.length})
                 </td>
                 <td className="py-3 px-4 font-mono tabular-nums font-bold text-slate-600 dark:text-slate-300 text-right">
                   {formatCurrency(totalRent)}

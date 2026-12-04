@@ -18,9 +18,9 @@ import {
   exportBackupJSON, 
   validateAndMergeBackup 
 } from './lib/storage';
-import { auth, db, isFirebaseInitialized, handleFirestoreError, OperationType } from './lib/firebase';
+import { auth, db, isFirebaseInitialized, handleFirestoreError, OperationType, sanitizeForFirestore } from './lib/firebase';
 import { onAuthStateChanged, User, signOut } from 'firebase/auth';
-import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, setDoc, getDoc } from 'firebase/firestore';
+import { collection, onSnapshot, deleteDoc, doc, setDoc, getDoc } from 'firebase/firestore';
 
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
@@ -43,8 +43,8 @@ import { BatchRentChecklistModal } from './components/BatchRentChecklistModal';
 import { MonthlyReportModal } from './components/MonthlyReportModal';
 import { TenantLedgerModal } from './components/TenantLedgerModal';
 import { QuickActionBar } from './components/QuickActionBar';
+import { ConfirmModal, ConfirmDialogOptions } from './components/ConfirmModal';
 import { getTranslation } from './data/translations';
-import { initialRooms, initialTenants, initialRentRecords, initialExpenses, initialShopDues } from './data/sampleData';
 import { triggerPrint } from './lib/printHelper';
 
 export default function App() {
@@ -89,10 +89,15 @@ export default function App() {
   const [quickPayTenantId, setQuickPayTenantId] = useState<string | null>(null);
   const [quickPayDueAmount, setQuickPayDueAmount] = useState<number | null>(null);
   const [quickPayRentRecordId, setQuickPayRentRecordId] = useState<string | null>(null);
+  const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogOptions | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const showToast = (message: string, type: 'success' | 'error' | 'info' = 'success') => {
     setToast({ id: String(Date.now()), message, type });
+  };
+
+  const requestConfirm = (options: ConfirmDialogOptions) => {
+    setConfirmDialog(options);
   };
 
   const handleSetOwnerEmail = (email: string) => {
@@ -221,7 +226,7 @@ export default function App() {
         };
 
         // Automatic document backup in Firestore "cloud_backups/latest"
-        await setDoc(doc(db, 'cloud_backups', 'latest'), backupPayload);
+        await setDoc(doc(db, 'cloud_backups', 'latest'), sanitizeForFirestore(backupPayload));
 
         const now = new Date();
         const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -234,7 +239,7 @@ export default function App() {
     }, 1200);
 
     return () => clearTimeout(syncTimer);
-  }, [rooms, tenants, rents, expenses, dokanDues, shopNames, currentUser]);
+  }, [rooms, tenants, rents, expenses, dokanDues, shopNames, currentUser, isLocalUnlocked]);
 
   // Firebase Console Cloud Backup
   const handleFirebaseCloudBackup = async () => {
@@ -255,23 +260,23 @@ export default function App() {
       };
 
       // Save snapshot document in Firestore "cloud_backups/latest"
-      await setDoc(doc(db, 'cloud_backups', 'latest'), backupPayload);
+      await setDoc(doc(db, 'cloud_backups', 'latest'), sanitizeForFirestore(backupPayload));
 
       // Also write individual items to Firestore collections for Firebase Console inspection
       for (const r of rooms) {
-        if (r.id) await setDoc(doc(db, 'rooms', r.id), r, { merge: true });
+        if (r.id) await setDoc(doc(db, 'rooms', r.id), sanitizeForFirestore(r), { merge: true });
       }
       for (const t of tenants) {
-        if (t.id) await setDoc(doc(db, 'tenants', t.id), t, { merge: true });
+        if (t.id) await setDoc(doc(db, 'tenants', t.id), sanitizeForFirestore(t), { merge: true });
       }
       for (const rt of rents) {
-        if (rt.id) await setDoc(doc(db, 'rents', rt.id), rt, { merge: true });
+        if (rt.id) await setDoc(doc(db, 'rents', rt.id), sanitizeForFirestore(rt), { merge: true });
       }
       for (const e of expenses) {
-        if (e.id) await setDoc(doc(db, 'expenses', e.id), e, { merge: true });
+        if (e.id) await setDoc(doc(db, 'expenses', e.id), sanitizeForFirestore(e), { merge: true });
       }
       for (const d of dokanDues) {
-        if (d.id) await setDoc(doc(db, 'dokanBaki', d.id), d, { merge: true });
+        if (d.id) await setDoc(doc(db, 'dokanBaki', d.id), sanitizeForFirestore(d), { merge: true });
       }
       for (const sName of shopNames) {
         const clean = (sName || '').trim();
@@ -289,6 +294,7 @@ export default function App() {
           : '✓ Backup saved to Firebase Console Cloud!'
       );
     } catch (err: any) {
+      handleFirestoreError(err, OperationType.WRITE, 'cloud_backups/latest');
       showToast(err?.message || 'Firebase cloud backup failed.', 'error');
     }
   };
@@ -391,33 +397,57 @@ export default function App() {
   useEffect(() => {
     if (!db || !isFirebaseInitialized) return;
 
-    const unsubRooms = onSnapshot(collection(db, 'rooms'), (snap) => {
-      const items: Room[] = [];
-      snap.forEach((docSnap) => items.push({ id: docSnap.id, ...docSnap.data() } as Room));
-      items.sort((a, b) => (a.roomNo || '').localeCompare(b.roomNo || '', undefined, { numeric: true }));
-      setRooms(items);
-    }, () => {});
+    const unsubRooms = onSnapshot(
+      collection(db, 'rooms'),
+      (snap) => {
+        const items: Room[] = [];
+        snap.forEach((docSnap) => items.push({ id: docSnap.id, ...docSnap.data() } as Room));
+        items.sort((a, b) => (a.roomNo || '').localeCompare(b.roomNo || '', undefined, { numeric: true }));
+        setRooms(items);
+      },
+      (err) => {
+        handleFirestoreError(err, OperationType.GET, 'rooms');
+      }
+    );
 
-    const unsubTenants = onSnapshot(collection(db, 'tenants'), (snap) => {
-      const items: Tenant[] = [];
-      snap.forEach((docSnap) => items.push({ id: docSnap.id, ...docSnap.data() } as Tenant));
-      items.sort((a, b) => (a.room || '').localeCompare(b.room || '', undefined, { numeric: true }));
-      setTenants(items);
-    }, () => {});
+    const unsubTenants = onSnapshot(
+      collection(db, 'tenants'),
+      (snap) => {
+        const items: Tenant[] = [];
+        snap.forEach((docSnap) => items.push({ id: docSnap.id, ...docSnap.data() } as Tenant));
+        items.sort((a, b) => (a.room || '').localeCompare(b.room || '', undefined, { numeric: true }));
+        setTenants(items);
+      },
+      (err) => {
+        handleFirestoreError(err, OperationType.GET, 'tenants');
+      }
+    );
 
-    const unsubRents = onSnapshot(collection(db, 'rents'), (snap) => {
-      const items: RentRecord[] = [];
-      snap.forEach((docSnap) => items.push({ id: docSnap.id, ...docSnap.data() } as RentRecord));
-      items.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
-      setRents(items);
-    }, () => {});
+    const unsubRents = onSnapshot(
+      collection(db, 'rents'),
+      (snap) => {
+        const items: RentRecord[] = [];
+        snap.forEach((docSnap) => items.push({ id: docSnap.id, ...docSnap.data() } as RentRecord));
+        items.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+        setRents(items);
+      },
+      (err) => {
+        handleFirestoreError(err, OperationType.GET, 'rents');
+      }
+    );
 
-    const unsubExp = onSnapshot(collection(db, 'expenses'), (snap) => {
-      const items: Expense[] = [];
-      snap.forEach((docSnap) => items.push({ id: docSnap.id, ...docSnap.data() } as Expense));
-      items.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
-      setExpenses(items);
-    }, () => {});
+    const unsubExp = onSnapshot(
+      collection(db, 'expenses'),
+      (snap) => {
+        const items: Expense[] = [];
+        snap.forEach((docSnap) => items.push({ id: docSnap.id, ...docSnap.data() } as Expense));
+        items.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+        setExpenses(items);
+      },
+      (err) => {
+        handleFirestoreError(err, OperationType.GET, 'expenses');
+      }
+    );
 
     const unsubDok = onSnapshot(
       collection(db, 'dokanBaki'),
@@ -511,7 +541,7 @@ export default function App() {
         return matchY && matchM;
       })
       .forEach((r) => {
-        const key = (r.room || '').trim();
+        const key = (r.room || '').trim().toLowerCase();
         roomHasRecordMap.set(key, true);
         roomRecordIdMap.set(key, r.id);
         const prev = roomDueMap.get(key) || 0;
@@ -523,10 +553,11 @@ export default function App() {
     (tenants || []).forEach((tn) => {
       if (!tn) return;
       const roomNoTrim = (tn.room || '').trim();
-      const hasRecord = roomHasRecordMap.get(roomNoTrim) || false;
-      const rentRecordId = roomRecordIdMap.get(roomNoTrim);
-      const due = roomDueMap.get(roomNoTrim) || 0;
-      const matchedRoom = (rooms || []).find((r) => r && (r.roomNo || '').trim() === roomNoTrim);
+      const roomKey = roomNoTrim.toLowerCase();
+      const hasRecord = roomHasRecordMap.get(roomKey) || false;
+      const rentRecordId = roomRecordIdMap.get(roomKey);
+      const due = roomDueMap.get(roomKey) || 0;
+      const matchedRoom = (rooms || []).find((r) => r && (r.roomNo || '').trim().toLowerCase() === roomKey);
 
       if (hasRecord) {
         if (due > 0) {
@@ -623,21 +654,32 @@ export default function App() {
 
   // Handler Functions
   const handleAddRoom = async (roomData: Omit<Room, 'id'>) => {
-    const newRoom: Room = { id: `room-${Date.now()}`, ...roomData };
+    const newRoom: Room = sanitizeForFirestore({ id: `room-${Date.now()}`, ...roomData });
     setRooms((prev) => [...prev, newRoom]);
     showToast(language === 'bn' ? 'রুম সফলভাবে যুক্ত করা হয়েছে!' : 'Room added successfully!');
 
-    if (db) {
-      try { await setDoc(doc(db, 'rooms', newRoom.id), newRoom); } catch (e) {}
+    if (db && isFirebaseInitialized) {
+      try {
+        await setDoc(doc(db, 'rooms', newRoom.id), newRoom);
+      } catch (e) {
+        handleFirestoreError(e, OperationType.WRITE, `rooms/${newRoom.id}`);
+        showToast(language === 'bn' ? 'ফায়ারবেসে রুম সেভ করতে সমস্যা হয়েছে!' : 'Failed to save room to Firebase!', 'error');
+      }
     }
   };
 
   const handleUpdateRoom = async (id: string, roomData: Omit<Room, 'id'>) => {
-    setRooms((prev) => prev.map((r) => (r.id === id ? { ...r, ...roomData } : r)));
+    const cleanData = sanitizeForFirestore(roomData);
+    setRooms((prev) => prev.map((r) => (r.id === id ? { ...r, ...cleanData } : r)));
     showToast(language === 'bn' ? 'রুম আপডেট সম্পন্ন হয়েছে!' : 'Room updated successfully!');
 
-    if (db) {
-      try { await setDoc(doc(db, 'rooms', id), { ...roomData, id }, { merge: true }); } catch (e) {}
+    if (db && isFirebaseInitialized) {
+      try {
+        await setDoc(doc(db, 'rooms', id), { ...cleanData, id }, { merge: true });
+      } catch (e) {
+        handleFirestoreError(e, OperationType.UPDATE, `rooms/${id}`);
+        showToast(language === 'bn' ? 'ফায়ারবেসে রুম আপডেট করতে সমস্যা হয়েছে!' : 'Failed to update room in Firebase!', 'error');
+      }
     }
   };
 
@@ -645,27 +687,43 @@ export default function App() {
     setRooms((prev) => prev.filter((r) => r.id !== id));
     showToast(language === 'bn' ? 'রুম মুছে ফেলা হয়েছে!' : 'Room deleted.', 'info');
 
-    if (db) {
-      try { await deleteDoc(doc(db, 'rooms', id)); } catch (e) {}
+    if (db && isFirebaseInitialized) {
+      try {
+        await deleteDoc(doc(db, 'rooms', id));
+      } catch (e) {
+        handleFirestoreError(e, OperationType.DELETE, `rooms/${id}`);
+        showToast(language === 'bn' ? 'ফায়ারবেস থেকে রুম মুছতে সমস্যা হয়েছে!' : 'Failed to delete room from Firebase!', 'error');
+      }
     }
   };
 
   const handleAddTenant = async (tenantData: Omit<Tenant, 'id'>) => {
-    const newTenant: Tenant = { id: `tenant-${Date.now()}`, ...tenantData };
+    const newTenant: Tenant = sanitizeForFirestore({ id: `tenant-${Date.now()}`, ...tenantData });
     setTenants((prev) => [...prev, newTenant]);
     showToast(language === 'bn' ? 'ভাড়াটিয়া যুক্ত করা হয়েছে!' : 'Tenant registered successfully!');
 
-    if (db) {
-      try { await setDoc(doc(db, 'tenants', newTenant.id), newTenant); } catch (e) {}
+    if (db && isFirebaseInitialized) {
+      try {
+        await setDoc(doc(db, 'tenants', newTenant.id), newTenant);
+      } catch (e) {
+        handleFirestoreError(e, OperationType.WRITE, `tenants/${newTenant.id}`);
+        showToast(language === 'bn' ? 'ফায়ারবেসে ভাড়াটিয়া সেভ করতে সমস্যা হয়েছে!' : 'Failed to save tenant to Firebase!', 'error');
+      }
     }
   };
 
   const handleUpdateTenant = async (id: string, tenantData: Omit<Tenant, 'id'>) => {
-    setTenants((prev) => prev.map((t) => (t.id === id ? { ...t, ...tenantData } : t)));
+    const cleanData = sanitizeForFirestore(tenantData);
+    setTenants((prev) => prev.map((t) => (t.id === id ? { ...t, ...cleanData } : t)));
     showToast(language === 'bn' ? 'ভাড়াটিয়ার তথ্য আপডেট করা হয়েছে!' : 'Tenant profile updated!');
 
-    if (db) {
-      try { await setDoc(doc(db, 'tenants', id), { ...tenantData, id }, { merge: true }); } catch (e) {}
+    if (db && isFirebaseInitialized) {
+      try {
+        await setDoc(doc(db, 'tenants', id), { ...cleanData, id }, { merge: true });
+      } catch (e) {
+        handleFirestoreError(e, OperationType.UPDATE, `tenants/${id}`);
+        showToast(language === 'bn' ? 'ফায়ারবেসে ভাড়াটিয়া আপডেট করতে সমস্যা হয়েছে!' : 'Failed to update tenant in Firebase!', 'error');
+      }
     }
   };
 
@@ -673,44 +731,66 @@ export default function App() {
     setTenants((prev) => prev.filter((t) => t.id !== id));
     showToast(language === 'bn' ? 'ভাড়াটিয়া মুছে ফেলা হয়েছে!' : 'Tenant removed.', 'info');
 
-    if (db) {
-      try { await deleteDoc(doc(db, 'tenants', id)); } catch (e) {}
+    if (db && isFirebaseInitialized) {
+      try {
+        await deleteDoc(doc(db, 'tenants', id));
+      } catch (e) {
+        handleFirestoreError(e, OperationType.DELETE, `tenants/${id}`);
+        showToast(language === 'bn' ? 'ফায়ারবেস থেকে ভাড়াটিয়া মুছতে সমস্যা হয়েছে!' : 'Failed to delete tenant from Firebase!', 'error');
+      }
     }
   };
 
   const handleAddRent = async (rentData: Omit<RentRecord, 'id'>) => {
+    const cleanData = sanitizeForFirestore(rentData);
     // Prevent duplicate entries for the same room in the same month
-    const incomingParts = (rentData.date || '').split('-');
+    const incomingParts = (cleanData.date || '').split('-');
     if (incomingParts.length >= 2) {
       const incomingY = incomingParts[0];
       const incomingM = incomingParts[1];
-      const existingRecord = rents.find(r => {
+      const targetRoom = (cleanData.room || '').trim().toLowerCase();
+      const existingRecord = rents.find((r) => {
         if (!r.date) return false;
         const [ey, em] = r.date.split('-');
-        return ey === incomingY && em === incomingM && (r.room || '').trim() === (rentData.room || '').trim();
+        return ey === incomingY && em === incomingM && (r.room || '').trim().toLowerCase() === targetRoom;
       });
 
       if (existingRecord) {
-        await handleUpdateRent(existingRecord.id, rentData);
+        await handleUpdateRent(existingRecord.id, cleanData);
         return;
       }
     }
 
-    const newRent: RentRecord = { id: `rent-${Date.now()}`, ...rentData };
+    const newRent: RentRecord = sanitizeForFirestore({
+      id: `rent-${Date.now()}`,
+      createdAt: cleanData.createdAt || new Date().toISOString(),
+      ...cleanData,
+    });
     setRents((prev) => [...prev, newRent]);
     showToast(language === 'bn' ? 'ভাড়া আদায় এন্ট্রি সফলভাবে সংরক্ষণ করা হয়েছে!' : 'Rent collection recorded!');
 
-    if (db) {
-      try { await setDoc(doc(db, 'rents', newRent.id), newRent); } catch (e) {}
+    if (db && isFirebaseInitialized) {
+      try {
+        await setDoc(doc(db, 'rents', newRent.id), newRent);
+      } catch (e) {
+        handleFirestoreError(e, OperationType.WRITE, `rents/${newRent.id}`);
+        showToast(language === 'bn' ? 'ফায়ারবেসে ভাড়া সেভ করতে সমস্যা হয়েছে!' : 'Failed to save rent record to Firebase!', 'error');
+      }
     }
   };
 
   const handleUpdateRent = async (id: string, rentData: Omit<RentRecord, 'id'>) => {
-    setRents((prev) => prev.map((r) => (r.id === id ? { ...r, ...rentData } : r)));
+    const cleanData = sanitizeForFirestore(rentData);
+    setRents((prev) => prev.map((r) => (r.id === id ? { ...r, ...cleanData } : r)));
     showToast(language === 'bn' ? 'ভাড়ার এন্ট্রি আপডেট করা হয়েছে!' : 'Rent record updated!');
 
-    if (db) {
-      try { await setDoc(doc(db, 'rents', id), { ...rentData, id }, { merge: true }); } catch (e) {}
+    if (db && isFirebaseInitialized) {
+      try {
+        await setDoc(doc(db, 'rents', id), { ...cleanData, id }, { merge: true });
+      } catch (e) {
+        handleFirestoreError(e, OperationType.UPDATE, `rents/${id}`);
+        showToast(language === 'bn' ? 'ফায়ারবেসে ভাড়া আপডেট করতে সমস্যা হয়েছে!' : 'Failed to update rent record in Firebase!', 'error');
+      }
     }
   };
 
@@ -718,8 +798,13 @@ export default function App() {
     setRents((prev) => prev.filter((r) => r.id !== id));
     showToast(language === 'bn' ? 'ভাড়ার এন্ট্রি মুছে ফেলা হয়েছে!' : 'Rent record deleted.', 'info');
 
-    if (db) {
-      try { await deleteDoc(doc(db, 'rents', id)); } catch (e) {}
+    if (db && isFirebaseInitialized) {
+      try {
+        await deleteDoc(doc(db, 'rents', id));
+      } catch (e) {
+        handleFirestoreError(e, OperationType.DELETE, `rents/${id}`);
+        showToast(language === 'bn' ? 'ফায়ারবেস থেকে ভাড়া মুছতে সমস্যা হয়েছে!' : 'Failed to delete rent record from Firebase!', 'error');
+      }
     }
   };
 
@@ -727,45 +812,45 @@ export default function App() {
     let updateCount = 0;
     let addCount = 0;
 
-    const dbPromises: Promise<void>[] = [];
+    const updatedRents = [...rents];
+    const recordsToWrite: { id: string; data: RentRecord; merge: boolean }[] = [];
+    const batchTs = Date.now();
 
-    setRents((prev) => {
-      const updatedRents = [...prev];
-      newRecords.forEach((r, i) => {
-        const incomingParts = (r.date || '').split('-');
-        let existingIndex = -1;
-        
-        if (incomingParts.length >= 2) {
-          const incomingY = incomingParts[0];
-          const incomingM = incomingParts[1];
-          existingIndex = updatedRents.findIndex(existing => {
-            if (!existing.date) return false;
-            const [ey, em] = existing.date.split('-');
-            return ey === incomingY && em === incomingM && (existing.room || '').trim() === (r.room || '').trim();
-          });
-        }
+    newRecords.forEach((rawRec, i) => {
+      const r = sanitizeForFirestore(rawRec);
+      const incomingParts = (r.date || '').split('-');
+      let existingIndex = -1;
 
-        if (existingIndex !== -1) {
-          // Update
-          const existingRecord = updatedRents[existingIndex];
-          const updatedRecord = { ...existingRecord, ...r };
-          updatedRents[existingIndex] = updatedRecord;
-          updateCount++;
-          if (db) {
-            dbPromises.push(setDoc(doc(db, 'rents', existingRecord.id), updatedRecord, { merge: true }));
-          }
-        } else {
-          // Add
-          const newRecord: RentRecord = { id: `rent-${Date.now()}-${i}`, ...r };
-          updatedRents.push(newRecord);
-          addCount++;
-          if (db) {
-            dbPromises.push(setDoc(doc(db, 'rents', newRecord.id), newRecord));
-          }
-        }
-      });
-      return updatedRents;
+      if (incomingParts.length >= 2) {
+        const incomingY = incomingParts[0];
+        const incomingM = incomingParts[1];
+        const targetRoom = (r.room || '').trim().toLowerCase();
+        existingIndex = updatedRents.findIndex((existing) => {
+          if (!existing.date) return false;
+          const [ey, em] = existing.date.split('-');
+          return ey === incomingY && em === incomingM && (existing.room || '').trim().toLowerCase() === targetRoom;
+        });
+      }
+
+      if (existingIndex !== -1) {
+        const existingRecord = updatedRents[existingIndex];
+        const updatedRecord: RentRecord = sanitizeForFirestore({ ...existingRecord, ...r });
+        updatedRents[existingIndex] = updatedRecord;
+        updateCount++;
+        recordsToWrite.push({ id: existingRecord.id, data: updatedRecord, merge: true });
+      } else {
+        const newRecord: RentRecord = sanitizeForFirestore({
+          id: `rent-${batchTs}-${i}`,
+          createdAt: r.createdAt || new Date().toISOString(),
+          ...r,
+        });
+        updatedRents.push(newRecord);
+        addCount++;
+        recordsToWrite.push({ id: newRecord.id, data: newRecord, merge: false });
+      }
     });
+
+    setRents(updatedRents);
 
     showToast(
       language === 'bn'
@@ -773,32 +858,50 @@ export default function App() {
         : `✓ ${addCount} new records saved, ${updateCount} records updated!`,
       'success'
     );
-    
-    if (db) {
+
+    if (db && isFirebaseInitialized && recordsToWrite.length > 0) {
       try {
-        await Promise.all(dbPromises);
+        await Promise.all(
+          recordsToWrite.map((item) =>
+            item.merge
+              ? setDoc(doc(db, 'rents', item.id), item.data, { merge: true })
+              : setDoc(doc(db, 'rents', item.id), item.data)
+          )
+        );
       } catch (e) {
-        console.error('Firestore batch write error:', e);
+        handleFirestoreError(e, OperationType.WRITE, 'rents/batch');
+        showToast(language === 'bn' ? 'ফায়ারবেসে ব্যাচ ডাটা সেভ করতে সমস্যা হয়েছে!' : 'Failed to sync batch records to Firebase!', 'error');
       }
     }
   };
 
   const handleAddExpense = async (expenseData: Omit<Expense, 'id'>) => {
-    const newExpense: Expense = { id: `exp-${Date.now()}`, ...expenseData };
+    const newExpense: Expense = sanitizeForFirestore({ id: `exp-${Date.now()}`, ...expenseData });
     setExpenses((prev) => [...prev, newExpense]);
     showToast(language === 'bn' ? 'খরচ রেকর্ড করা হয়েছে!' : 'Expense logged!');
 
-    if (db) {
-      try { await setDoc(doc(db, 'expenses', newExpense.id), newExpense); } catch (e) {}
+    if (db && isFirebaseInitialized) {
+      try {
+        await setDoc(doc(db, 'expenses', newExpense.id), newExpense);
+      } catch (e) {
+        handleFirestoreError(e, OperationType.WRITE, `expenses/${newExpense.id}`);
+        showToast(language === 'bn' ? 'ফায়ারবেসে খরচ সেভ করতে সমস্যা হয়েছে!' : 'Failed to save expense to Firebase!', 'error');
+      }
     }
   };
 
   const handleUpdateExpense = async (id: string, expenseData: Omit<Expense, 'id'>) => {
-    setExpenses((prev) => prev.map((e) => (e.id === id ? { ...e, ...expenseData } : e)));
+    const cleanData = sanitizeForFirestore(expenseData);
+    setExpenses((prev) => prev.map((e) => (e.id === id ? { ...e, ...cleanData } : e)));
     showToast(language === 'bn' ? 'খরচ আপডেট করা হয়েছে!' : 'Expense updated!');
 
-    if (db) {
-      try { await setDoc(doc(db, 'expenses', id), { ...expenseData, id }, { merge: true }); } catch (e) {}
+    if (db && isFirebaseInitialized) {
+      try {
+        await setDoc(doc(db, 'expenses', id), { ...cleanData, id }, { merge: true });
+      } catch (e) {
+        handleFirestoreError(e, OperationType.UPDATE, `expenses/${id}`);
+        showToast(language === 'bn' ? 'ফায়ারবেসে খরচ আপডেট করতে সমস্যা হয়েছে!' : 'Failed to update expense in Firebase!', 'error');
+      }
     }
   };
 
@@ -806,8 +909,13 @@ export default function App() {
     setExpenses((prev) => prev.filter((e) => e.id !== id));
     showToast(language === 'bn' ? 'খরচ মুছে ফেলা হয়েছে!' : 'Expense deleted.', 'info');
 
-    if (db) {
-      try { await deleteDoc(doc(db, 'expenses', id)); } catch (e) {}
+    if (db && isFirebaseInitialized) {
+      try {
+        await deleteDoc(doc(db, 'expenses', id));
+      } catch (e) {
+        handleFirestoreError(e, OperationType.DELETE, `expenses/${id}`);
+        showToast(language === 'bn' ? 'ফায়ারবেস থেকে খরচ মুছতে সমস্যা হয়েছে!' : 'Failed to delete expense from Firebase!', 'error');
+      }
     }
   };
 
@@ -975,10 +1083,11 @@ export default function App() {
           mergedRents,
           mergedExpenses,
           mergedDokan,
+          mergedShopNames,
           addedCount,
           updatedCount,
           totalImportedCount
-        } = validateAndMergeBackup(json, rooms, tenants, rents, expenses, dokanDues);
+        } = validateAndMergeBackup(json, rooms, tenants, rents, expenses, dokanDues, shopNames);
 
         if (totalImportedCount === 0) {
           showToast(
@@ -995,12 +1104,14 @@ export default function App() {
         setRents(mergedRents);
         setExpenses(mergedExpenses);
         setDokanDues(mergedDokan);
+        setShopNames(mergedShopNames);
 
         safeSetItem(STORAGE_KEYS.ROOMS, mergedRooms);
         safeSetItem(STORAGE_KEYS.TENANTS, mergedTenants);
         safeSetItem(STORAGE_KEYS.RENTS, mergedRents);
         safeSetItem(STORAGE_KEYS.EXPENSES, mergedExpenses);
         safeSetItem(STORAGE_KEYS.DOKAN, mergedDokan);
+        safeSetItem(STORAGE_KEYS.SHOPS, mergedShopNames);
 
         const totalMerged = addedCount + updatedCount;
         showToast(
@@ -1146,39 +1257,55 @@ export default function App() {
                 selectedMonth={selectedMonth}
                 onQuickPay={(tenantId, dueAmount, rentRecordId) => {
                   setQuickPayTenantId(tenantId);
-                  if (dueAmount) setQuickPayDueAmount(dueAmount);
-                  if (rentRecordId) setQuickPayRentRecordId(rentRecordId);
+                  setQuickPayDueAmount(dueAmount ?? null);
+                  setQuickPayRentRecordId(rentRecordId || null);
                   setActiveTab('rent');
                 }}
-                onMarkVacant={async (roomNo, tenantName) => {
-                  const confirmMsg = language === 'bn' 
-                    ? `আপনি কি নিশ্চিত যে ${roomNo} ফ্লাটটি এই মাসে খালি হিসেবে চিহ্নিত করতে চান?` 
-                    : `Are you sure you want to mark room ${roomNo} as vacant this month?`;
-                  if (!window.confirm(confirmMsg)) return;
+                onMarkVacant={(roomNo, tenantName) => {
+                  requestConfirm({
+                    title: language === 'bn' ? 'রুম খালি চিহ্নিত করুন' : 'Mark Room Vacant',
+                    message:
+                      language === 'bn'
+                        ? `আপনি কি নিশ্চিত যে ${roomNo} ফ্লাটটি এই মাসে খালি হিসেবে চিহ্নিত করতে চান?`
+                        : `Are you sure you want to mark room ${roomNo} as vacant this month?`,
+                    confirmLabel: language === 'bn' ? 'হ্যাঁ, খালি দেখান' : 'Mark Vacant',
+                    variant: 'primary',
+                    onConfirm: async () => {
+                      const yy = selectedYear === 'all' ? new Date().getFullYear().toString() : selectedYear;
+                      const mm =
+                        selectedMonth === 'all'
+                          ? String(new Date().getMonth() + 1).padStart(2, '0')
+                          : selectedMonth.padStart(2, '0');
 
-                  const yy = selectedYear === 'all' ? new Date().getFullYear().toString() : selectedYear;
-                  const mm = selectedMonth === 'all' ? String(new Date().getMonth() + 1).padStart(2, '0') : selectedMonth.padStart(2, '0');
-                  
-                  await handleAddRent({
-                    date: `${yy}-${mm}-01`,
-                    tenant: tenantName || (language === 'bn' ? 'খালি ফ্লাট' : 'Vacant Flat'),
-                    phone: '',
-                    room: roomNo,
-                    rent: 0,
-                    paid: 0,
-                    due: 0,
-                    previousDue: 0,
-                    isVacant: true,
-                    note: language === 'bn' ? 'খালি ফ্লাট' : 'Vacant Flat',
-                    createdAt: new Date().toISOString(),
+                      await handleAddRent({
+                        date: `${yy}-${mm}-01`,
+                        tenant: tenantName || (language === 'bn' ? 'খালি ফ্লাট' : 'Vacant Flat'),
+                        phone: '',
+                        room: roomNo,
+                        rent: 0,
+                        paid: 0,
+                        due: 0,
+                        previousDue: 0,
+                        isVacant: true,
+                        note: language === 'bn' ? 'খালি ফ্লাট' : 'Vacant Flat',
+                        createdAt: new Date().toISOString(),
+                      });
+                    },
                   });
                 }}
-                onUndoVacant={async (rentRecordId) => {
-                  const confirmMsg = language === 'bn' 
-                    ? `আপনি কি নিশ্চিত যে এই ফ্লাটটির খালি স্ট্যাটাস বাতিল করতে চান?` 
-                    : `Are you sure you want to undo the vacant status for this room?`;
-                  if (!window.confirm(confirmMsg)) return;
-                  await handleDeleteRent(rentRecordId);
+                onUndoVacant={(rentRecordId) => {
+                  requestConfirm({
+                    title: language === 'bn' ? 'খালি স্ট্যাটাস বাতিল' : 'Undo Vacant Status',
+                    message:
+                      language === 'bn'
+                        ? 'আপনি কি নিশ্চিত যে এই ফ্লাটটির খালি স্ট্যাটাস বাতিল করতে চান?'
+                        : 'Are you sure you want to undo the vacant status for this room?',
+                    confirmLabel: language === 'bn' ? 'হ্যাঁ, বাতিল করুন' : 'Undo Vacant',
+                    variant: 'primary',
+                    onConfirm: async () => {
+                      await handleDeleteRent(rentRecordId);
+                    },
+                  });
                 }}
                 onSelectReceipt={(rec) => setReceiptRecord(rec)}
                 onSelectTenantLedger={(tenant, room) => setLedgerTarget({ tenant, room })}
@@ -1210,6 +1337,7 @@ export default function App() {
               onAddRoom={handleAddRoom}
               onUpdateRoom={handleUpdateRoom}
               onDeleteRoom={handleDeleteRoom}
+              onRequestConfirm={requestConfirm}
             />
           )}
 
@@ -1225,6 +1353,7 @@ export default function App() {
               onUpdateTenant={handleUpdateTenant}
               onDeleteTenant={handleDeleteTenant}
               onSelectTenantLedger={(tenant, room) => setLedgerTarget({ tenant, room })}
+              onRequestConfirm={requestConfirm}
             />
           )}
 
@@ -1250,6 +1379,7 @@ export default function App() {
               onUpdateRent={handleUpdateRent}
               onDeleteRent={handleDeleteRent}
               onSelectReceipt={(rec) => setReceiptRecord(rec)}
+              onRequestConfirm={requestConfirm}
             />
           )}
 
@@ -1277,6 +1407,7 @@ export default function App() {
               onAddExpense={handleAddExpense}
               onUpdateExpense={handleUpdateExpense}
               onDeleteExpense={handleDeleteExpense}
+              onRequestConfirm={requestConfirm}
             />
           )}
 
@@ -1294,6 +1425,7 @@ export default function App() {
               onDeleteDokanDue={handleDeleteDokanDue}
               onAddShopName={handleAddShopName}
               onDeleteShopName={handleDeleteShopName}
+              onRequestConfirm={requestConfirm}
             />
           )}
 
@@ -1334,8 +1466,8 @@ export default function App() {
         onQuickPay={(tenantId, dueAmount, rentRecordId) => {
           setLedgerTarget(null);
           setQuickPayTenantId(tenantId);
-          if (dueAmount) setQuickPayDueAmount(dueAmount);
-          if (rentRecordId) setQuickPayRentRecordId(rentRecordId);
+          setQuickPayDueAmount(dueAmount ?? null);
+          setQuickPayRentRecordId(rentRecordId || null);
           setActiveTab('rent');
         }}
         showToast={showToast}
@@ -1395,6 +1527,12 @@ export default function App() {
         onNavigateTab={setActiveTab}
         onOpenBatchChecklist={() => setIsBatchChecklistOpen(true)}
         onOpenMonthlyReport={() => setIsMonthlyReportOpen(true)}
+      />
+
+      <ConfirmModal
+        dialog={confirmDialog}
+        language={language}
+        onClose={() => setConfirmDialog(null)}
       />
 
       <Toast toast={toast} onClose={() => setToast(null)} />

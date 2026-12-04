@@ -3,6 +3,7 @@ import { RentRecord, Tenant, Room, Language } from '../types';
 import { getTranslation } from '../data/translations';
 import { matchesQuery } from '../lib/search';
 import { formatShortDate } from '../lib/dateUtils';
+import { ConfirmDialogOptions } from './ConfirmModal';
 
 interface RentSectionProps {
   rents: RentRecord[];
@@ -20,6 +21,7 @@ interface RentSectionProps {
   onUpdateRent: (id: string, rent: Omit<RentRecord, 'id'>) => void;
   onDeleteRent: (id: string) => void;
   onSelectReceipt: (rent: RentRecord) => void;
+  onRequestConfirm?: (options: ConfirmDialogOptions) => void;
 }
 
 export const RentSection: React.FC<RentSectionProps> = ({
@@ -31,12 +33,14 @@ export const RentSection: React.FC<RentSectionProps> = ({
   selectedYear,
   selectedMonth,
   initialTenantId,
+  initialDueAmount,
   initialRentRecordId,
   onClearQuickPay,
   onAddRent,
   onUpdateRent,
   onDeleteRent,
   onSelectReceipt,
+  onRequestConfirm,
 }) => {
   const t = getTranslation(language);
 
@@ -46,12 +50,24 @@ export const RentSection: React.FC<RentSectionProps> = ({
     return d.toISOString().slice(0, 10);
   };
 
+  const getDefaultPeriodDate = () => {
+    const today = todayStr();
+    const [curY, curM] = today.split('-');
+    const targetY = selectedYear !== 'all' ? selectedYear : curY;
+    const targetM = selectedMonth !== 'all' ? selectedMonth.padStart(2, '0') : curM;
+    if (targetY === curY && targetM === curM) {
+      return today;
+    }
+    return `${targetY}-${targetM}-01`;
+  };
+
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<'all' | 'paid' | 'due'>('all');
 
   const [date, setDate] = useState(todayStr());
   const [selectedTenantId, setSelectedTenantId] = useState('');
+  const [historicalTenantName, setHistoricalTenantName] = useState('');
   const [dispRoom, setDispRoom] = useState('');
   const [dispPhone, setDispPhone] = useState('');
   const [rent, setRent] = useState('');
@@ -62,22 +78,34 @@ export const RentSection: React.FC<RentSectionProps> = ({
   const safeTenants = Array.isArray(tenants) ? tenants : [];
   const safeRooms = Array.isArray(rooms) ? rooms : [];
 
-  const getPreviousDues = (targetTenantId = selectedTenantId) => {
-    if (!targetTenantId) return 0;
-    const tn = safeTenants.find((t) => t && t.id === targetTenantId);
-    if (!tn) return 0;
+  const getPreviousDues = (
+    targetTenantId = selectedTenantId,
+    targetDate = date,
+    excludeRecordId: string | null = editingId
+  ) => {
+    let roomKey = '';
+    let tenantKey = '';
 
-    const roomKey = (tn.room || '').trim().toLowerCase();
-    const tenantKey = (tn.name || '').trim().toLowerCase();
+    if (targetTenantId) {
+      const tn = safeTenants.find((t) => t && t.id === targetTenantId);
+      if (!tn) return 0;
+      roomKey = (tn.room || '').trim().toLowerCase();
+      tenantKey = (tn.name || '').trim().toLowerCase();
+    } else if (historicalTenantName && dispRoom) {
+      roomKey = dispRoom.trim().toLowerCase();
+      tenantKey = historicalTenantName.trim().toLowerCase();
+    } else {
+      return 0;
+    }
 
     const priorRecords = safeRents.filter((r) => {
-      if (!r || (editingId && r.id === editingId)) return false;
+      if (!r || r.isVacant || (excludeRecordId && r.id === excludeRecordId)) return false;
       const rRoom = (r.room || '').trim().toLowerCase();
       const rTenant = (r.tenant || '').trim().toLowerCase();
       if (rRoom !== roomKey || rTenant !== tenantKey) return false;
-      if (date && r.date) {
-        if (r.date < date) return true;
-        if (r.date === date && r.id !== editingId) return true;
+      if (targetDate && r.date) {
+        if (r.date < targetDate) return true;
+        if (r.date === targetDate && r.id !== excludeRecordId) return true;
         return false;
       }
       return true;
@@ -94,24 +122,29 @@ export const RentSection: React.FC<RentSectionProps> = ({
   const totalPayable = currentRent + prevDues;
   const remainingDue = totalPayable - currentPaid;
 
-  const handleTenantSelect = (tenantId: string) => {
+  const handleTenantSelect = (tenantId: string, customDate?: string) => {
     setSelectedTenantId(tenantId);
+    setHistoricalTenantName('');
     if (!tenantId) {
       setDispRoom('');
       setDispPhone('');
       setRent('');
+      setPaid('');
       return;
     }
 
+    const activeDate = customDate || date;
     const tn = safeTenants.find((t) => t && t.id === tenantId);
     if (tn) {
       setDispRoom(tn.room);
       setDispPhone(tn.phone);
 
-      const rm = safeRooms.find((r) => r && (r.roomNo || '').trim() === (tn.room || '').trim());
+      const rm = safeRooms.find(
+        (r) => r && (r.roomNo || '').trim().toLowerCase() === (tn.room || '').trim().toLowerCase()
+      );
       if (rm) {
-        const previousDues = getPreviousDues(tenantId);
-        const currentPkg = rm.rentAmount + rm.gasBill + rm.waterBill + rm.wasteBill;
+        const previousDues = getPreviousDues(tenantId, activeDate, null);
+        const currentPkg = (rm.rentAmount || 0) + (rm.gasBill || 0) + (rm.waterBill || 0) + (rm.wasteBill || 0);
         const suggestedPaid = Math.max(0, currentPkg + previousDues);
 
         setNote('');
@@ -119,6 +152,7 @@ export const RentSection: React.FC<RentSectionProps> = ({
         setPaid(String(suggestedPaid));
       } else {
         setRent('');
+        setPaid('');
       }
     }
   };
@@ -126,33 +160,52 @@ export const RentSection: React.FC<RentSectionProps> = ({
   useEffect(() => {
     if (initialTenantId) {
       setIsFormOpen(true);
-      handleTenantSelect(initialTenantId);
 
       if (initialRentRecordId) {
         const rt = safeRents.find((r) => r && r.id === initialRentRecordId);
         if (rt) {
           setEditingId(rt.id);
+          setSelectedTenantId(initialTenantId);
+          setHistoricalTenantName('');
           setDate(rt.date);
+          setDispRoom(rt.room || '');
+          setDispPhone(rt.phone || '');
+          const prevDueForRec =
+            rt.previousDue !== undefined
+              ? rt.previousDue
+              : getPreviousDues(initialTenantId, rt.date, rt.id);
+          const fullPayable = Math.max(0, (rt.rent || 0) + prevDueForRec);
           setRent(String(rt.rent || 0));
-          setPaid(String(rt.rent || 0));
+          setPaid(String(fullPayable));
           setNote(rt.note || '');
+          onClearQuickPay?.();
+          return;
         }
+      }
+
+      const targetDate = getDefaultPeriodDate();
+      setEditingId(null);
+      setDate(targetDate);
+      handleTenantSelect(initialTenantId, targetDate);
+      if (initialDueAmount !== null && initialDueAmount !== undefined && initialDueAmount > 0) {
+        setPaid(String(initialDueAmount));
       }
       onClearQuickPay?.();
     }
-  }, [initialTenantId]);
+  }, [initialTenantId, initialRentRecordId, initialDueAmount]);
 
   useEffect(() => {
-    if (!selectedTenantId || !date) return;
+    if (!selectedTenantId || !date || !isFormOpen) return;
 
     const tn = safeTenants.find((t) => t && t.id === selectedTenantId);
     if (!tn) return;
 
     const [y, m] = date.split('-');
+    const targetRoom = (tn.room || '').trim().toLowerCase();
     const existingRecord = safeRents.find((r) => {
       if (!r || !r.date) return false;
       const [ey, em] = r.date.split('-');
-      return ey === y && em === m && (r.room || '').trim() === (tn.room || '').trim();
+      return ey === y && em === m && (r.room || '').trim().toLowerCase() === targetRoom;
     });
 
     if (existingRecord) {
@@ -162,32 +215,27 @@ export const RentSection: React.FC<RentSectionProps> = ({
         setPaid(String(existingRecord.paid || 0));
         setNote(existingRecord.note || '');
       }
-    } else {
-      if (editingId) {
-        setEditingId(null);
-        const rm = safeRooms.find((r) => r && (r.roomNo || '').trim() === (tn.room || '').trim());
-        if (rm) {
-          let previousDues = 0;
-          safeRents.forEach((r) => {
-            if (!r) return;
-            if ((r.room || '').trim() === (tn.room || '').trim()) {
-              previousDues += r.due || 0;
-            }
-          });
-          const currentPkg = rm.rentAmount + rm.gasBill + rm.waterBill + rm.wasteBill;
-          const suggestedPaid = Math.max(0, currentPkg + previousDues);
-          setRent(String(currentPkg));
-          setPaid(String(suggestedPaid));
-          setNote('');
-        }
+    } else if (editingId) {
+      setEditingId(null);
+      const rm = safeRooms.find(
+        (r) => r && (r.roomNo || '').trim().toLowerCase() === targetRoom
+      );
+      if (rm) {
+        const previousDues = getPreviousDues(selectedTenantId, date, null);
+        const currentPkg = (rm.rentAmount || 0) + (rm.gasBill || 0) + (rm.waterBill || 0) + (rm.wasteBill || 0);
+        const suggestedPaid = Math.max(0, currentPkg + previousDues);
+        setRent(String(currentPkg));
+        setPaid(String(suggestedPaid));
+        setNote('');
       }
     }
-  }, [date, selectedTenantId, rents, editingId, rooms, tenants, language]);
+  }, [date, selectedTenantId, isFormOpen]);
 
   const resetForm = () => {
     setEditingId(null);
-    setDate(todayStr());
+    setDate(getDefaultPeriodDate());
     setSelectedTenantId('');
+    setHistoricalTenantName('');
     setDispRoom('');
     setDispPhone('');
     setRent('');
@@ -201,27 +249,31 @@ export const RentSection: React.FC<RentSectionProps> = ({
     setDate(rt.date);
     const matchedTenant = tenants.find(
       (tn) =>
-        (tn.name || '').trim() === (rt.tenant || '').trim() &&
-        (tn.room || '').trim() === (rt.room || '').trim()
+        (tn.name || '').trim().toLowerCase() === (rt.tenant || '').trim().toLowerCase() &&
+        (tn.room || '').trim().toLowerCase() === (rt.room || '').trim().toLowerCase()
     );
     setSelectedTenantId(matchedTenant ? matchedTenant.id : '');
+    setHistoricalTenantName(matchedTenant ? '' : rt.tenant || '');
     setDispRoom(rt.room || '');
     setDispPhone(rt.phone || '');
     setRent(String(rt.rent || 0));
     setPaid(String(rt.paid || 0));
     setNote(rt.note || '');
     setIsFormOpen(true);
-    if (initialRentRecordId) setEditingId(initialRentRecordId);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!date || !rent) return;
+    if (!date || rent === '') return;
 
     const matchedTenant = tenants.find((tn) => tn.id === selectedTenantId);
     const fallBackRent = rents.find((r) => r.id === editingId);
 
-    const tenantName = matchedTenant ? matchedTenant.name : fallBackRent ? fallBackRent.tenant : '';
+    const tenantName = matchedTenant
+      ? matchedTenant.name
+      : historicalTenantName || (fallBackRent ? fallBackRent.tenant : '');
+    if (!tenantName) return;
+
     const rentVal = Number(rent) || 0;
     const paidVal = Number(paid) || 0;
     const prevDuesVal = prevDues;
@@ -377,12 +429,18 @@ export const RentSection: React.FC<RentSectionProps> = ({
                 {t.rentSelectOpt} *
               </label>
               <select
-                required
+                required={!historicalTenantName}
                 value={selectedTenantId}
                 onChange={(e) => handleTenantSelect(e.target.value)}
                 className="w-full px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs md:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
               >
-                <option value="">{t.rentSelectOpt}</option>
+                {historicalTenantName && !selectedTenantId ? (
+                  <option value="">
+                    {historicalTenantName} ({t.roomText}: {dispRoom})
+                  </option>
+                ) : (
+                  <option value="">{t.rentSelectOpt}</option>
+                )}
                 {safeTenants.map((tn) => (
                   <option key={tn.id} value={tn.id}>
                     {tn.name} ({t.roomText}: {tn.room})
@@ -469,9 +527,20 @@ export const RentSection: React.FC<RentSectionProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                {t.thPaidAmount} *
-              </label>
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  {t.thPaidAmount} *
+                </label>
+                {totalPayable > 0 && currentPaid !== totalPayable && (
+                  <button
+                    type="button"
+                    onClick={() => setPaid(String(Math.max(0, totalPayable)))}
+                    className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                  >
+                    {language === 'bn' ? 'পূর্ণ জমা' : 'Pay Full'}
+                  </button>
+                )}
+              </div>
               <input
                 type="number"
                 required
@@ -650,7 +719,16 @@ export const RentSection: React.FC<RentSectionProps> = ({
                         </button>
                         <button
                           onClick={() => {
-                            if (confirm(t.deleteConfirm)) onDeleteRent(rt.id);
+                            if (onRequestConfirm) {
+                              onRequestConfirm({
+                                title: language === 'bn' ? 'ভাড়ার এন্ট্রি মুছুন' : 'Delete Rent Record',
+                                message: `${t.deleteConfirm} (${rt.tenant} · ${t.roomText} ${rt.room})`,
+                                variant: 'danger',
+                                onConfirm: () => onDeleteRent(rt.id),
+                              });
+                            } else {
+                              onDeleteRent(rt.id);
+                            }
                           }}
                           className="p-2 rounded-lg text-slate-400 hover:text-rose-600 dark:text-slate-500 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/30 transition-colors cursor-pointer"
                           title={t.delete}
@@ -688,7 +766,7 @@ export const RentSection: React.FC<RentSectionProps> = ({
                   <div className="flex justify-end">
                     {totalDueAmount !== 0
                       ? totalDueAmount < 0
-                        ? `(অগ্রিম) ${formatCurrency(Math.abs(totalDueAmount))}`
+                        ? `${language === 'bn' ? '(অগ্রিম)' : '(Advance)'} ${formatCurrency(Math.abs(totalDueAmount))}`
                         : formatCurrency(totalDueAmount)
                       : '-'}
                   </div>

@@ -3,6 +3,7 @@ import { ShopDue, Language } from '../types';
 import { getTranslation } from '../data/translations';
 import { matchesQuery } from '../lib/search';
 import { formatShortDate } from '../lib/dateUtils';
+import { ConfirmDialogOptions } from './ConfirmModal';
 
 interface ShopDuesSectionProps {
   dokanDues: ShopDue[];
@@ -16,6 +17,7 @@ interface ShopDuesSectionProps {
   onDeleteDokanDue: (id: string) => void | Promise<void>;
   onAddShopName?: (name: string) => void | Promise<void>;
   onDeleteShopName?: (name: string) => void | Promise<void>;
+  onRequestConfirm?: (options: ConfirmDialogOptions) => void;
 }
 
 export const resolveShopName = (dk: ShopDue, lang: Language = 'bn'): string => {
@@ -43,6 +45,7 @@ export const ShopDuesSection: React.FC<ShopDuesSectionProps> = ({
   onUpdateDokanDue,
   onDeleteDokanDue,
   onAddShopName,
+  onRequestConfirm,
 }) => {
   const t = getTranslation(language);
 
@@ -467,7 +470,16 @@ export const ShopDuesSection: React.FC<ShopDuesSectionProps> = ({
                         </button>
                         <button
                           onClick={() => {
-                            if (confirm(t.deleteConfirm)) onDeleteDokanDue(dk.id);
+                            if (onRequestConfirm) {
+                              onRequestConfirm({
+                                title: language === 'bn' ? 'দোকান বাকি মুছুন' : 'Delete Shop Due',
+                                message: `${t.deleteConfirm} (${sName} · ${dk.desc})`,
+                                variant: 'danger',
+                                onConfirm: () => onDeleteDokanDue(dk.id),
+                              });
+                            } else {
+                              onDeleteDokanDue(dk.id);
+                            }
                           }}
                           className="p-2 rounded-lg text-slate-400 hover:text-rose-600 dark:text-slate-500 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/30 transition-colors cursor-pointer"
                           title={t.delete}

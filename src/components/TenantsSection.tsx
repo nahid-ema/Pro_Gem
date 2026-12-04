@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Tenant, Room, RentRecord, Language } from '../types';
 import { getTranslation } from '../data/translations';
 import { matchesQuery } from '../lib/search';
+import { ConfirmDialogOptions } from './ConfirmModal';
 
 interface TenantsSectionProps {
   tenants: Tenant[];
@@ -13,6 +14,7 @@ interface TenantsSectionProps {
   onUpdateTenant: (id: string, tenant: Omit<Tenant, 'id'>) => void;
   onDeleteTenant: (id: string) => void;
   onSelectTenantLedger?: (tenant: Tenant, room?: Room) => void;
+  onRequestConfirm?: (options: ConfirmDialogOptions) => void;
 }
 
 export const TenantsSection: React.FC<TenantsSectionProps> = ({
@@ -25,6 +27,7 @@ export const TenantsSection: React.FC<TenantsSectionProps> = ({
   onUpdateTenant,
   onDeleteTenant,
   onSelectTenantLedger,
+  onRequestConfirm,
 }) => {
   const t = getTranslation(language);
 
@@ -69,8 +72,8 @@ export const TenantsSection: React.FC<TenantsSectionProps> = ({
       phone: phone.trim(),
       room: room.trim(),
       nid: nid.trim(),
-      advance: advance ? Number(advance) : undefined,
-      occupation: occupation.trim() || undefined,
+      advance: advance !== '' ? Number(advance) || 0 : 0,
+      occupation: occupation.trim(),
     };
 
     if (editingId) {
@@ -368,7 +371,16 @@ export const TenantsSection: React.FC<TenantsSectionProps> = ({
                         </button>
                         <button
                           onClick={() => {
-                            if (confirm(t.deleteConfirm)) onDeleteTenant(tn.id);
+                            if (onRequestConfirm) {
+                              onRequestConfirm({
+                                title: language === 'bn' ? 'ভাড়াটিয়া মুছুন' : 'Remove Tenant',
+                                message: `${t.deleteConfirm} (${tn.name} · ${t.roomText} ${tn.room})`,
+                                variant: 'danger',
+                                onConfirm: () => onDeleteTenant(tn.id),
+                              });
+                            } else {
+                              onDeleteTenant(tn.id);
+                            }
                           }}
                           className="p-2 rounded-lg text-slate-400 hover:text-rose-600 dark:text-slate-500 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/30 transition-colors cursor-pointer"
                           title={t.delete}

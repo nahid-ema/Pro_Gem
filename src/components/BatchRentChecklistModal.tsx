@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Room, Tenant, RentRecord, Language } from '../types';
 import { getTranslation } from '../data/translations';
@@ -34,21 +34,60 @@ export const BatchRentChecklistModal: React.FC<BatchRentChecklistModalProps> = (
 }) => {
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [collectionDate, setCollectionDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [searchFilter, setSearchFilter] = useState('');
 
   const t = getTranslation(language);
 
   // Month and Year to evaluate
-  const currentEvalYear = selectedYear !== 'all' ? selectedYear : String(new Date().getFullYear());
-  const currentEvalMonth = selectedMonth !== 'all' ? selectedMonth : String(new Date().getMonth() + 1);
+  const now = new Date();
+  const currentEvalYear = selectedYear !== 'all' ? selectedYear : String(now.getFullYear());
+  const currentEvalMonth =
+    selectedMonth !== 'all' ? selectedMonth.padStart(2, '0') : String(now.getMonth() + 1).padStart(2, '0');
   const monthName = t.months ? t.months[parseInt(currentEvalMonth, 10) - 1] : `Month ${currentEvalMonth}`;
+
+  const computeDefaultDate = () => {
+    const today = new Date();
+    today.setMinutes(today.getMinutes() - today.getTimezoneOffset());
+    const todayIso = today.toISOString().split('T')[0];
+    const [curY, curM] = todayIso.split('-');
+    if (curY === currentEvalYear && curM === currentEvalMonth) {
+      return todayIso;
+    }
+    return `${currentEvalYear}-${currentEvalMonth}-01`;
+  };
+
+  const [collectionDate, setCollectionDate] = useState<string>(computeDefaultDate);
+
+  // Keep collectionDate aligned when modal opens or selected period changes
+  useEffect(() => {
+    if (isOpen) {
+      setCollectionDate(computeDefaultDate());
+    }
+  }, [isOpen, currentEvalYear, currentEvalMonth]);
+
+  // Close modal on Escape
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (showConfirmModal) setShowConfirmModal(false);
+        else onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [isOpen, showConfirmModal, onClose]);
 
   // Build checklist rows
   const checklistRows = useMemo(() => {
+    const targetPeriodStart = `${currentEvalYear}-${currentEvalMonth}-01`;
+
     return tenants.map((tenant) => {
+      const tenantRoomKey = String(tenant.room).trim().toLowerCase();
+      const tenantNameKey = String(tenant.name).trim().toLowerCase();
+
       const room = rooms.find(
-        (r) => String(r.roomNo).trim().toLowerCase() === String(tenant.room).trim().toLowerCase()
+        (r) => String(r.roomNo).trim().toLowerCase() === tenantRoomKey
       );
 
       const baseRent = room ? room.rentAmount || 0 : 0;
@@ -57,26 +96,54 @@ export const BatchRentChecklistModal: React.FC<BatchRentChecklistModalProps> = (
       const wasteBill = room ? room.wasteBill || 0 : 0;
       const monthlyTotal = baseRent + gasBill + waterBill + wasteBill;
 
-      // Find if this tenant already has a rent record for this year & month
+      // Find if this tenant/room already has a rent record for this year & month
       const currentPeriodRecord = rents.find((r) => {
-        const matchesTenant = String(r.tenant).trim().toLowerCase() === String(tenant.name).trim().toLowerCase();
-        const matchesRoom = String(r.room).trim().toLowerCase() === String(tenant.room).trim().toLowerCase();
-        if (!matchesTenant && !matchesRoom) return false;
+        if (!r || !r.date) return false;
+        const matchesRoom = String(r.room).trim().toLowerCase() === tenantRoomKey;
+        const matchesTenant = String(r.tenant).trim().toLowerCase() === tenantNameKey;
+        if (!matchesRoom && !matchesTenant) return false;
 
-        const [rYear, rMonth] = (r.date || '').split('-');
+        const [rYear, rMonth] = r.date.split('-');
         return rYear === currentEvalYear && parseInt(rMonth || '0', 10) === parseInt(currentEvalMonth, 10);
       });
 
-      const isPaid = !!currentPeriodRecord && currentPeriodRecord.due <= 0;
-      const payableAmount = currentPeriodRecord ? currentPeriodRecord.rent : (monthlyTotal > 0 ? monthlyTotal : 5000);
-      const paidAmount = currentPeriodRecord ? currentPeriodRecord.paid : 0;
-      const dueAmount = currentPeriodRecord ? currentPeriodRecord.due : payableAmount;
+      const isVacant = Boolean(currentPeriodRecord?.isVacant);
+
+      // Prior balance before selected month
+      let priorRentSum = 0;
+      let priorPaidSum = 0;
+      rents.forEach((r) => {
+        if (!r || r.isVacant || !r.date) return;
+        if (r.date < targetPeriodStart) {
+          if (
+            String(r.room).trim().toLowerCase() === tenantRoomKey &&
+            String(r.tenant).trim().toLowerCase() === tenantNameKey
+          ) {
+            priorRentSum += r.rent || 0;
+            priorPaidSum += r.paid || 0;
+          }
+        }
+      });
+      const previousDue = currentPeriodRecord?.previousDue ?? (priorRentSum - priorPaidSum);
+
+      const basePackage = currentPeriodRecord ? currentPeriodRecord.rent : monthlyTotal;
+      const totalPayable = isVacant ? 0 : Math.max(0, basePackage + previousDue);
+      const paidAmount = isVacant ? 0 : currentPeriodRecord ? currentPeriodRecord.paid : 0;
+      const dueAmount = isVacant
+        ? 0
+        : currentPeriodRecord
+        ? currentPeriodRecord.due
+        : totalPayable;
+      const isPaid = !isVacant && (currentPeriodRecord ? currentPeriodRecord.due <= 0 : totalPayable <= 0);
 
       return {
         tenant,
         room,
+        isVacant,
         isPaid,
-        payableAmount,
+        basePackage,
+        previousDue,
+        payableAmount: totalPayable,
         paidAmount,
         dueAmount,
         record: currentPeriodRecord || null,
@@ -96,14 +163,15 @@ export const BatchRentChecklistModal: React.FC<BatchRentChecklistModalProps> = (
     );
   }, [checklistRows, searchFilter]);
 
-  // Summary figures
-  const totalTenants = checklistRows.length;
-  const paidCount = checklistRows.filter((r) => r.isPaid).length;
+  // Summary figures (exclude vacant units from collection targets)
+  const activeRows = checklistRows.filter((r) => !r.isVacant);
+  const totalTenants = activeRows.length;
+  const paidCount = activeRows.filter((r) => r.isPaid).length;
   const unpaidCount = totalTenants - paidCount;
-  const totalExpectedSum = checklistRows.reduce((acc, curr) => acc + curr.payableAmount, 0);
-  const totalCollectedSum = checklistRows.reduce((acc, curr) => acc + curr.paidAmount, 0);
-  const totalOutstandingDue = checklistRows.reduce((acc, curr) => acc + (curr.dueAmount > 0 ? curr.dueAmount : 0), 0);
-  const percentCollected = totalExpectedSum > 0 ? Math.round((totalCollectedSum / totalExpectedSum) * 100) : 0;
+  const totalExpectedSum = activeRows.reduce((acc, curr) => acc + curr.payableAmount, 0);
+  const totalCollectedSum = activeRows.reduce((acc, curr) => acc + curr.paidAmount, 0);
+  const totalOutstandingDue = activeRows.reduce((acc, curr) => acc + (curr.dueAmount > 0 ? curr.dueAmount : 0), 0);
+  const percentCollected = totalExpectedSum > 0 ? Math.min(100, Math.round((totalCollectedSum / totalExpectedSum) * 100)) : 0;
 
   if (!isOpen) return null;
 
@@ -113,9 +181,11 @@ export const BatchRentChecklistModal: React.FC<BatchRentChecklistModalProps> = (
       tenant: row.tenant.name,
       phone: row.tenant.phone,
       room: row.tenant.room,
-      rent: row.payableAmount,
+      rent: row.basePackage,
       paid: row.payableAmount,
       due: 0,
+      previousDue: row.previousDue,
+      isVacant: false,
       note: language === 'bn' ? `${monthName} ${currentEvalYear} ভাড়া (১-ক্লিকে আদায়)` : `${monthName} ${currentEvalYear} Rent (1-Click)`,
     };
 
@@ -129,7 +199,7 @@ export const BatchRentChecklistModal: React.FC<BatchRentChecklistModalProps> = (
   };
 
   const handleExecuteBatchAll = () => {
-    const unpaidRows = checklistRows.filter((r) => !r.isPaid);
+    const unpaidRows = activeRows.filter((r) => !r.isPaid && r.payableAmount > 0);
     if (unpaidRows.length === 0) {
       showToast?.(language === 'bn' ? 'সকল ভাড়াটিয়ার ভাড়া ইতিমধ্যে পরিশোধিত রয়েছে!' : 'All tenants are already paid!', 'info');
       setShowConfirmModal(false);
@@ -142,21 +212,17 @@ export const BatchRentChecklistModal: React.FC<BatchRentChecklistModalProps> = (
       tenant: row.tenant.name,
       phone: row.tenant.phone,
       room: row.tenant.room,
-      rent: row.payableAmount,
+      rent: row.basePackage,
       paid: row.payableAmount,
       due: 0,
+      previousDue: row.previousDue,
+      isVacant: false,
       note: language === 'bn' ? `${monthName} ${currentEvalYear} মাসিক ভাড়া কালেকশন` : `${monthName} ${currentEvalYear} Monthly Batch Rent`,
     }));
 
     onBatchCollectAll(newRecords);
     setIsProcessing(false);
     setShowConfirmModal(false);
-    showToast?.(
-      language === 'bn'
-        ? `✓ ${newRecords.length}টি রুমের বকেয়া ভাড়া সফলভাবে ১-ক্লিকে আদায় ও রেকর্ড হয়েছে!`
-        : `✓ Batch collected and recorded for ${newRecords.length} units successfully!`,
-      'success'
-    );
   };
 
   return createPortal(
@@ -309,8 +375,10 @@ export const BatchRentChecklistModal: React.FC<BatchRentChecklistModalProps> = (
                     </td>
 
                     {/* Payable / Due */}
-                    <td className="p-3 text-right font-black font-mono">
-                      {row.isPaid ? (
+                    <td className="p-3 text-right font-black font-mono tabular-nums">
+                      {row.isVacant ? (
+                        <span className="text-amber-600 dark:text-amber-400">-</span>
+                      ) : row.isPaid ? (
                         <span className="text-emerald-600 dark:text-emerald-400">
                           {t.currencySymbol}{row.paidAmount.toLocaleString()}
                         </span>
@@ -323,7 +391,11 @@ export const BatchRentChecklistModal: React.FC<BatchRentChecklistModalProps> = (
 
                     {/* Status Badge */}
                     <td className="p-3 text-center">
-                      {row.isPaid ? (
+                      {row.isVacant ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">
+                          {t.matrixVacant || 'খালি'}
+                        </span>
+                      ) : row.isPaid ? (
                         <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300">
                           <i className="fi fi-sr-check text-[10px]" />
                           {t.batchAlreadyPaid || 'পরিশোধিত'}
@@ -338,7 +410,11 @@ export const BatchRentChecklistModal: React.FC<BatchRentChecklistModalProps> = (
 
                     {/* Action */}
                     <td className="p-3 text-right">
-                      {row.isPaid && row.record ? (
+                      {row.isVacant ? (
+                        <span className="text-[11px] font-semibold text-slate-400">
+                          {language === 'bn' ? 'খালি ফ্লাট' : 'Vacant'}
+                        </span>
+                      ) : row.isPaid && row.record ? (
                         <button
                           onClick={() => onSelectReceipt(row.record!)}
                           className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#202020] text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"

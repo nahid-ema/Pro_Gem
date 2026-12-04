@@ -1,7 +1,5 @@
 import { Room, Tenant, RentRecord, Expense, ShopDue, BackupData } from '../types';
 import { initialRooms, initialTenants, initialRentRecords, initialExpenses, initialShopDues } from '../data/sampleData';
-import { db } from './firebase';
-import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, writeBatch, getDocs } from 'firebase/firestore';
 
 const STORAGE_KEYS = {
   ROOMS: 'nk_rooms_v3',
@@ -118,13 +116,15 @@ export function validateAndMergeBackup(
   currentTenants: Tenant[],
   currentRents: RentRecord[],
   currentExpenses: Expense[],
-  currentDokan: ShopDue[]
+  currentDokan: ShopDue[],
+  currentShopNames: string[] = []
 ): {
   mergedRooms: Room[];
   mergedTenants: Tenant[];
   mergedRents: RentRecord[];
   mergedExpenses: Expense[];
   mergedDokan: ShopDue[];
+  mergedShopNames: string[];
   addedCount: number;
   updatedCount: number;
   totalImportedCount: number;
@@ -199,6 +199,9 @@ export function validateAndMergeBackup(
       room,
       phone: String(t.phone || '0'),
       nid: String(t.nid || '0'),
+      ...(t.advance !== undefined && t.advance !== '' ? { advance: Number(t.advance) || 0 } : {}),
+      ...(t.address ? { address: String(t.address).trim() } : {}),
+      ...(t.occupation ? { occupation: String(t.occupation).trim() } : {}),
     };
 
     if (existingIdx !== -1) {
@@ -242,6 +245,9 @@ export function validateAndMergeBackup(
       paid: paidVal,
       due: dueVal,
       note: String(rt.note || ''),
+      ...(rt.previousDue !== undefined ? { previousDue: Number(rt.previousDue) || 0 } : {}),
+      ...(rt.isVacant !== undefined ? { isVacant: Boolean(rt.isVacant) } : {}),
+      ...(rt.createdAt ? { createdAt: String(rt.createdAt) } : {}),
     };
 
     if (existingIdx !== -1) {
@@ -323,12 +329,37 @@ export function validateAndMergeBackup(
     }
   });
 
+  // 6. Merge Shop Names
+  const importedShopNames = Array.isArray(importedData.shopNames)
+    ? importedData.shopNames
+    : [];
+  const shopNameSet = new Set<string>(
+    currentShopNames.map((s) => String(s || '').trim()).filter(Boolean)
+  );
+  importedShopNames.forEach((s: any) => {
+    const clean = String(s || '').trim();
+    if (clean && clean !== 'সাইফুল দোকান') {
+      totalImportedCount++;
+      if (!shopNameSet.has(clean)) {
+        shopNameSet.add(clean);
+        addedCount++;
+      }
+    }
+  });
+  newDokan.forEach((dk) => {
+    const clean = (dk.shopName || '').trim();
+    if (clean && clean !== 'সাইফুল দোকান') {
+      shopNameSet.add(clean);
+    }
+  });
+
   return {
     mergedRooms: newRooms,
     mergedTenants: newTenants,
     mergedRents: newRents,
     mergedExpenses: newExpenses,
     mergedDokan: newDokan,
+    mergedShopNames: Array.from(shopNameSet),
     addedCount,
     updatedCount,
     totalImportedCount,

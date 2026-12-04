@@ -4,6 +4,7 @@ import { getTranslation } from '../data/translations';
 import { matchesQuery } from '../lib/search';
 import { autoDetectCategory } from '../lib/autoCategory';
 import { formatShortDate } from '../lib/dateUtils';
+import { ConfirmDialogOptions } from './ConfirmModal';
 
 interface ExpenseSectionProps {
   expenses: Expense[];
@@ -14,6 +15,7 @@ interface ExpenseSectionProps {
   onAddExpense: (expense: Omit<Expense, 'id'>) => void;
   onUpdateExpense: (id: string, expense: Omit<Expense, 'id'>) => void;
   onDeleteExpense: (id: string) => void;
+  onRequestConfirm?: (options: ConfirmDialogOptions) => void;
 }
 
 export const formatCategory = (cat: string | undefined, lang: Language) => {
@@ -49,6 +51,7 @@ export const ExpenseSection: React.FC<ExpenseSectionProps> = ({
   onAddExpense,
   onUpdateExpense,
   onDeleteExpense,
+  onRequestConfirm,
 }) => {
   const t = getTranslation(language);
 
@@ -409,7 +412,16 @@ export const ExpenseSection: React.FC<ExpenseSectionProps> = ({
                       </button>
                       <button
                         onClick={() => {
-                          if (confirm(t.deleteConfirm)) onDeleteExpense(ex.id);
+                          if (onRequestConfirm) {
+                            onRequestConfirm({
+                              title: language === 'bn' ? 'খরচ মুছুন' : 'Delete Expense',
+                              message: `${t.deleteConfirm} (${ex.desc})`,
+                              variant: 'danger',
+                              onConfirm: () => onDeleteExpense(ex.id),
+                            });
+                          } else {
+                            onDeleteExpense(ex.id);
+                          }
                         }}
                         className="p-2 rounded-lg text-slate-400 hover:text-rose-600 dark:text-slate-500 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/30 transition-colors cursor-pointer"
                         title={t.delete}

@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Tenant, Room, RentRecord, Language } from '../types';
 import { getTranslation } from '../data/translations';
@@ -27,6 +27,15 @@ export const TenantLedgerModal: React.FC<TenantLedgerModalProps> = ({
   showToast,
 }) => {
   const t = getTranslation(language);
+
+  useEffect(() => {
+    if (!tenant) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [tenant, onClose]);
 
   const ledgerRecords = useMemo(() => {
     if (!tenant) return [];

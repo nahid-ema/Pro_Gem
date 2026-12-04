@@ -27,15 +27,19 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   const [copied, setCopied] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
 
-  // Add print isolation hook
+  // Add print isolation hook & Escape key dismiss
   useEffect(() => {
-    if (rentRecord) {
-      document.body.classList.add('receipt-modal-active');
-    }
+    if (!rentRecord) return;
+    document.body.classList.add('receipt-modal-active');
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
     return () => {
       document.body.classList.remove('receipt-modal-active');
+      window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [rentRecord]);
+  }, [rentRecord, onClose]);
 
   if (!rentRecord) return null;
 

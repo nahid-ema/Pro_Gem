@@ -203,35 +203,42 @@ export const AnalyticsCharts: React.FC<AnalyticsChartsProps> = ({
           </div>
 
           <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={pieData}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={55}
-                  outerRadius={85}
-                  paddingAngle={6}
-                  dataKey="value"
-                >
-                  {pieData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.color} />
-                  ))}
-                </Pie>
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#0f172a',
-                    borderColor: '#334155',
-                    borderRadius: '12px',
-                    color: '#fff',
-                    fontSize: '11px',
-                    fontWeight: 'bold',
-                  }}
-                  formatter={(value: any) => [formatCurrency(Number(value) || 0), '']}
-                />
-                <Legend wrapperStyle={{ fontSize: '11px', fontWeight: 600 }} />
-              </PieChart>
-            </ResponsiveContainer>
+            {pieData.length === 0 ? (
+              <div className="h-full flex flex-col items-center justify-center text-slate-400 dark:text-slate-500 text-xs border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
+                <i className="fi fi-sr-chart-pie text-2xl mb-1.5 opacity-60" />
+                <span>{language === 'bn' ? 'এই সময়কালে কোনো আর্থিক তথ্য নেই' : 'No financial data for this period'}</span>
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={pieData}
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={55}
+                    outerRadius={85}
+                    paddingAngle={6}
+                    dataKey="value"
+                  >
+                    {pieData.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={entry.color} />
+                    ))}
+                  </Pie>
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: '#0f172a',
+                      borderColor: '#334155',
+                      borderRadius: '12px',
+                      color: '#fff',
+                      fontSize: '11px',
+                      fontWeight: 'bold',
+                    }}
+                    formatter={(value: any) => [formatCurrency(Number(value) || 0), '']}
+                  />
+                  <Legend wrapperStyle={{ fontSize: '11px', fontWeight: 600 }} />
+                </PieChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </div>
       </div>
@@ -347,14 +354,31 @@ export const AnalyticsCharts: React.FC<AnalyticsChartsProps> = ({
                   <div key={ex.id || idx} className="flex items-center justify-between py-3 px-1 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
                     <div className="flex items-start gap-3 min-w-0">
                       <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0 mt-0.5">
-                         {ex.category === 'electricity' ? <i className="fi fi-sr-bolt text-amber-500 text-xs" /> : 
-                          ex.category === 'water' ? <i className="fi fi-sr-raindrops text-indigo-600 text-xs" /> :
-                          ex.category === 'gas' ? <i className="fi fi-sr-flame text-orange-500 text-xs" /> :
-                          ex.category === 'waste' ? <i className="fi fi-sr-trash text-slate-500 text-xs" /> :
-                          ex.category === 'wifi' ? <i className="fi fi-sr-wifi text-emerald-500 text-xs" /> :
-                          ex.category === 'cleaning' ? <i className="fi fi-sr-broom text-teal-500 text-xs" /> :
-                          ex.category === 'maintenance' ? <i className="fi fi-sr-tools text-slate-600 dark:text-slate-400 text-xs" /> :
-                          <i className="fi fi-sr-box text-slate-400 text-xs" />}
+                        {(() => {
+                          const catKey = formatCategory(ex.category, 'en').toLowerCase();
+                          if (catKey.includes('electrical') || catKey.includes('electric')) {
+                            return <i className="fi fi-sr-bolt text-amber-500 text-xs" />;
+                          }
+                          if (catKey.includes('plumbing') || catKey.includes('water')) {
+                            return <i className="fi fi-sr-raindrops text-indigo-500 text-xs" />;
+                          }
+                          if (catKey.includes('utilities')) {
+                            return <i className="fi fi-sr-flame text-orange-500 text-xs" />;
+                          }
+                          if (catKey.includes('painting') || catKey.includes('renovation')) {
+                            return <i className="fi fi-sr-paint-roller text-purple-500 text-xs" />;
+                          }
+                          if (catKey.includes('groceries') || catKey.includes('household')) {
+                            return <i className="fi fi-sr-shopping-cart text-emerald-500 text-xs" />;
+                          }
+                          if (catKey.includes('maintenance') || catKey.includes('repair')) {
+                            return <i className="fi fi-sr-tools text-slate-600 dark:text-slate-300 text-xs" />;
+                          }
+                          if (catKey.includes('service')) {
+                            return <i className="fi fi-sr-shield-check text-teal-500 text-xs" />;
+                          }
+                          return <i className="fi fi-sr-receipt text-slate-400 text-xs" />;
+                        })()}
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
