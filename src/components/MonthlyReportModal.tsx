@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Room, Tenant, RentRecord, Expense, ShopDue, Language } from '../types';
 import { getTranslation } from '../data/translations';
@@ -83,6 +83,15 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
   const totalExpensesSum = periodExpenses.reduce((acc, e) => acc + (e.amount || 0), 0);
   const totalShopDueSum = periodShopDues.reduce((acc, s) => acc + (s.amount || 0), 0);
   const netCashFlow = totalCollectedRent - totalExpensesSum;
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -200,20 +209,17 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
   };
 
   return createPortal(
-    <div id="monthlyReportModal" className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-900/80 backdrop-blur-xs animate-fadeIn overflow-y-auto">
-      <div className="bg-white dark:bg-[#141414] border border-[#D6D0C4] dark:border-[#262626] rounded-3xl max-w-5xl w-full p-4 sm:p-6 shadow-2xl relative my-auto flex flex-col max-h-[92vh] overflow-hidden">
+    <div id="monthlyReportModal" className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/60 backdrop-blur-xs animate-fadeIn overflow-y-auto">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-5xl w-full p-4 sm:p-6 shadow-2xl relative my-auto flex flex-col max-h-[92vh] overflow-hidden">
         
         {/* Controls Toolbar */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pb-4 border-b border-[#E8E4DC] dark:border-[#262626] shrink-0 no-print">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800 shrink-0 no-print">
           <div>
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#4F46E5]" />
-              <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
-                {t.monthlyReportTitle || 'মাসিক আর্থিক বিবরণী ও অডিট রিপোর্ট'}
-              </h2>
-            </div>
+            <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight">
+              {t.monthlyReportTitle || 'মাসিক আর্থিক বিবরণী ও অডিট রিপোর্ট'}
+            </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              {monthName} {evalYear} — {t.monthlyReportSubtitle || 'আয়, ব্যয়, ভাড়া আদায় ও নেট ক্যাশফ্লোর অফিসিয়াল প্রিন্ট শিট'}
+              {monthName} {evalYear} · {t.monthlyReportSubtitle || 'আয়, ব্যয়, ভাড়া আদায় ও নেট ক্যাশফ্লোর অফিসিয়াল প্রিন্ট শিট'}
             </p>
           </div>
 
@@ -221,9 +227,9 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
             {/* CSV Export */}
             <button
               onClick={handleExportCSV}
-              className="px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer border border-emerald-200 dark:border-emerald-800"
+              className="px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer border border-emerald-200/80 dark:border-emerald-800"
             >
-              <i className="fi fi-sr-file-excel text-xs text-emerald-600" />
+              <i className="fi fi-sr-file-excel text-xs text-emerald-600 dark:text-emerald-400" />
               <span>{t.repExportCSV || 'CSV / এক্সেল'}</span>
             </button>
 
@@ -231,12 +237,12 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
             <button
               onClick={handleDownloadPDF}
               disabled={isExporting}
-              className="px-3 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 hover:bg-rose-100 text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer border border-rose-200 dark:border-rose-800 disabled:opacity-50"
+              className="px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer border border-rose-200/80 dark:border-rose-800 disabled:opacity-50"
             >
               {isExporting ? (
                 <i className="fi fi-sr-refresh text-xs animate-spin text-rose-600" />
               ) : (
-                <i className="fi fi-sr-file-pdf text-xs text-rose-600" />
+                <i className="fi fi-sr-file-pdf text-xs text-rose-600 dark:text-rose-400" />
               )}
               <span>
                 {isExporting
@@ -248,7 +254,7 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
             {/* Print */}
             <button
               onClick={handlePrint}
-              className="px-3 py-1.5 rounded-lg bg-slate-900 text-white dark:bg-white dark:text-slate-900 hover:bg-slate-800 text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-1.5 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer"
             >
               <i className="fi fi-sr-print text-xs" />
               <span>{t.repPrintReport || 'প্রিন্ট'}</span>
@@ -257,9 +263,10 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
             {/* Close */}
             <button
               onClick={onClose}
-              className="p-1.5 rounded-lg bg-[#F2EFE8] dark:bg-[#202020] text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
+              aria-label="Close"
+              className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
             >
-              <i className="fi fi-sr-cross text-sm" />
+              <i className="fi fi-sr-cross text-xs" />
             </button>
           </div>
         </div>
@@ -295,7 +302,7 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
 
             {/* 2. Executive Financial KPI Cards */}
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-              <div className="bg-[#FAF8F5] p-3 rounded-xl border border-[#E8E4DC]" style={{ backgroundColor: '#FAF8F5', borderColor: '#E8E4DC' }}>
+              <div className="bg-slate-50 p-3 rounded-xl border border-slate-200" style={{ backgroundColor: '#f8fafc', borderColor: '#e2e8f0' }}>
                 <span className="text-[11px] text-slate-500 font-bold uppercase block" style={{ color: '#64748b' }}>
                   {t.repGrossExpected || 'প্রত্যাশিত ভাড়া'}
                 </span>
@@ -365,7 +372,7 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
               </div>
 
               <table className="w-full text-left text-[11px] border border-slate-200">
-                <thead className="bg-[#FAF8F5] text-slate-600 font-bold border-b border-slate-200">
+                <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
                   <tr>
                     <th className="p-2">{t.thRentDate}</th>
                     <th className="p-2">{t.thRoomNo}</th>
@@ -414,7 +421,7 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
               </div>
 
               <table className="w-full text-left text-[11px] border border-slate-200">
-                <thead className="bg-[#FAF8F5] text-slate-600 font-bold border-b border-slate-200">
+                <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
                   <tr>
                     <th className="p-2">{t.thExpDate}</th>
                     <th className="p-2">{t.thExpCategory}</th>

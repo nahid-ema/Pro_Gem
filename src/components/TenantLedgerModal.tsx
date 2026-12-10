@@ -70,7 +70,7 @@ export const TenantLedgerModal: React.FC<TenantLedgerModalProps> = ({
     return clean;
   };
 
-  const handleShareWhatsAppLedger = () => {
+  const getWhatsAppLedgerUrl = () => {
     const cleanPhone = getCleanPhone(tenant.phone);
     const balanceLine =
       netBalance > 0
@@ -100,7 +100,7 @@ export const TenantLedgerModal: React.FC<TenantLedgerModalProps> = ({
         ? `*নাহিদ কুটির — ভাড়াটিয়া লেজার স্টেটমেন্ট*\nভাড়াটিয়া: ${tenant.name} (রুম ${tenant.room})\nমোট বিল: ৳${totalBilled.toLocaleString()}\nমোট পরিশোধ: ৳${totalPaid.toLocaleString()}\n*${balanceLine}*\n\nসাম্প্রতিক লেনদেন:\n${recentLines || 'কোনো রেকর্ড নেই'}`
         : `*Nahid Kutir — Tenant Ledger Statement*\nTenant: ${tenant.name} (Room ${tenant.room})\nTotal Billed: ৳${totalBilled.toLocaleString()}\nTotal Paid: ৳${totalPaid.toLocaleString()}\n*${balanceLine}*\n\nRecent Transactions:\n${recentLines || 'No records'}`;
 
-    window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}`, '_blank');
+    return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}`;
   };
 
   const handleDownloadLedgerPDF = async () => {
@@ -138,13 +138,15 @@ export const TenantLedgerModal: React.FC<TenantLedgerModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              onClick={handleShareWhatsAppLedger}
+            <a
+              href={getWhatsAppLedgerUrl()}
+              target="_blank"
+              rel="noopener noreferrer"
               className="px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 border border-emerald-200 dark:border-emerald-800/60 text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
-              <i className="fi fi-sr-comment text-xs text-emerald-600" />
+              <i className="fi fi-sr-comment text-xs text-emerald-600 dark:text-emerald-400" />
               <span>WhatsApp</span>
-            </button>
+            </a>
 
             <button
               onClick={handleDownloadLedgerPDF}

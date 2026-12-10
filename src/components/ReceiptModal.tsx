@@ -153,7 +153,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
     }
   };
 
-  const handleShareWhatsApp = () => {
+  const getWhatsAppShareUrl = () => {
     const cleanPhone = rentRecord.phone.replace(/[^0-9]/g, '');
     const phoneWithCode = cleanPhone.startsWith('88') ? cleanPhone : `88${cleanPhone}`;
     
@@ -181,7 +181,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
       ? `*নাহিদ কুটির — ভাড়া পরিশোধের রসিদ*\n\nরসিদ নং: #NK-${rentRecord.id.substring(0, 8).toUpperCase()}\nতারিখ: ${rentRecord.date}\nভাড়াটিয়া: ${rentRecord.tenant}\nরুম: ${rentRecord.room}${breakdownText}${prevDueText}\n\n------------------------------\nমোট পাওনা: ৳${totalPayable.toLocaleString()}\nজমা দেওয়া হয়েছে: ৳${rentRecord.paid.toLocaleString()}\n${dueStatusText}\n\nনাহিদ কুটিরে থাকার জন্য ধন্যবাদ!`
       : `*Nahid Kutir — Rent Payment Receipt*\n\nReceipt No: #NK-${rentRecord.id.substring(0, 8).toUpperCase()}\nDate: ${rentRecord.date}\nTenant: ${rentRecord.tenant}\nRoom: ${rentRecord.room}${breakdownText}${prevDueText}\n\n------------------------------\nTotal Payable: ৳${totalPayable.toLocaleString()}\nPaid Amount: ৳${rentRecord.paid.toLocaleString()}\n${dueStatusText}\n\nThank you for staying at Nahid Kutir!`;
     
-    window.open(`https://wa.me/${phoneWithCode}?text=${encodeURIComponent(message)}`, '_blank');
+    return `https://wa.me/${phoneWithCode}?text=${encodeURIComponent(message)}`;
   };
 
   const handleCopyReceipt = () => {
@@ -215,27 +215,24 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   const isPartiallyPaid = rentRecord.paid > 0 && effectiveDue > 0;
 
   return createPortal(
-    <div id="receiptModalOverlay" className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/80 animate-fadeIn overflow-y-auto">
-      <div id="receiptModalCard" className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-lg w-full p-4 sm:p-6 shadow-xl relative overflow-hidden my-auto">
+    <div id="receiptModalOverlay" className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/65 backdrop-blur-xs animate-fadeIn overflow-y-auto">
+      <div id="receiptModalCard" className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full p-4 sm:p-6 shadow-2xl relative overflow-hidden my-auto">
         
         {/* Modal Controls Bar (Screen Only - Hidden in Print) */}
-        <div className="flex items-center justify-between pb-3 sm:pb-4 border-b border-[#D6D0C4] dark:border-slate-800 no-print gap-1.5 flex-wrap">
-          <div className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-sm bg-[#4F46E5]" />
-            <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-              {t.receiptTitle}
-            </h3>
-          </div>
+        <div className="flex items-center justify-between pb-3.5 mb-3 border-b border-slate-100 dark:border-slate-800 no-print gap-2 flex-wrap">
+          <h3 className="text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider">
+            {t.receiptTitle}
+          </h3>
 
           <div className="flex items-center gap-1.5 flex-wrap">
             {/* Download Image Button */}
             <button
               onClick={handleDownloadImage}
               disabled={isExporting}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-sm bg-[#F2F0EB] dark:bg-[#2A2A2A] hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all cursor-pointer disabled:opacity-50"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
               title={language === 'bn' ? 'ছবি ডাউনলোড করুন' : 'Download Image'}
             >
-              <i className="fi fi-sr-picture text-sm text-indigo-600" />
+              <i className="fi fi-sr-picture text-xs text-indigo-600 dark:text-indigo-400" />
               <span className="hidden sm:inline">{t.downloadImgBtn || 'ছবি'}</span>
             </button>
 
@@ -243,60 +240,63 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             <button
               onClick={handleDownloadPDF}
               disabled={isExporting}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-sm bg-[#F2F0EB] dark:bg-[#2A2A2A] hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all cursor-pointer disabled:opacity-50"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
               title={language === 'bn' ? 'PDF রসিদ সংরক্ষণ করুন' : 'Save PDF Receipt'}
             >
-              <i className="fi fi-sr-file-pdf text-sm text-rose-600" />
+              <i className="fi fi-sr-file-pdf text-xs text-rose-600 dark:text-rose-400" />
               <span className="hidden sm:inline">{t.downloadPdfBtn || 'PDF'}</span>
             </button>
 
             {/* Print Button */}
             <button
               onClick={handlePrintReceipt}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-sm bg-[#F2F0EB] dark:bg-[#2A2A2A] hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all cursor-pointer"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors cursor-pointer"
               title={language === 'bn' ? 'রসিদ প্রিন্ট করুন' : 'Print Receipt'}
             >
-              <i className="fi fi-sr-print text-sm" />
+              <i className="fi fi-sr-print text-xs" />
               <span className="hidden md:inline">{t.printBtn}</span>
             </button>
 
-            {/* WhatsApp Text Message Button */}
-            <button
-              onClick={handleShareWhatsApp}
-              className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-sm bg-[#F2F0EB] dark:bg-[#2A2A2A] hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors cursor-pointer"
+            {/* WhatsApp Text Message Link */}
+            <a
+              href={getWhatsAppShareUrl()}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-600 dark:text-emerald-400 text-xs font-semibold transition-colors cursor-pointer inline-flex items-center justify-center"
               title={language === 'bn' ? 'টেক্সট মেসেজ পাঠান' : 'Text WhatsApp'}
             >
-              <i className="fi fi-sr-comment text-sm text-emerald-600" />
-            </button>
+              <i className="fi fi-sr-comment text-xs" />
+            </a>
 
             {/* Copy Button */}
             <button
               onClick={handleCopyReceipt}
-              className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-sm bg-[#F2F0EB] dark:bg-[#2A2A2A] hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors cursor-pointer"
+              className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors cursor-pointer"
               title={language === 'bn' ? 'কপি করুন' : 'Copy Summary'}
             >
-              {copied ? <i className="fi fi-sr-check text-sm text-emerald-500" /> : <i className="fi fi-sr-copy text-sm" />}
+              {copied ? <i className="fi fi-sr-check text-xs text-emerald-500" /> : <i className="fi fi-sr-copy text-xs" />}
             </button>
 
             {/* Close Button */}
             <button
               onClick={onClose}
-              className="p-1.5 rounded-sm bg-[#F2F0EB] dark:bg-[#2A2A2A] text-slate-400 hover:text-slate-800 dark:hover:text-white transition-colors cursor-pointer"
+              aria-label="Close"
+              className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
             >
-              <i className="fi fi-sr-cross text-base" />
+              <i className="fi fi-sr-cross text-xs" />
             </button>
           </div>
         </div>
 
         {/* PRINTABLE RECEIPT CONTENT CONTAINER */}
         <div
-          className="py-4 sm:py-5 px-3 sm:px-4 space-y-4 text-slate-900 bg-white rounded-sm border border-[#D6D0C4]/80 shadow-none h-auto min-h-fit"
+          className="py-4 sm:py-5 px-3.5 sm:px-5 space-y-4 text-slate-900 bg-white rounded-xl border border-slate-200 shadow-none h-auto min-h-fit"
           id="receiptContent"
           style={{ colorScheme: 'light' }}
         >
           
           {/* 1. Header & Brand Title */}
-          <div className="text-center border-b pb-3 border-[#D6D0C4] relative">
+          <div className="text-center border-b pb-3 border-slate-200 relative">
             <div className="mb-1.5 flex justify-center">
               <Logo className="w-12 h-12" />
             </div>
@@ -306,51 +306,51 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             <p className="text-xs text-slate-500 font-medium">
               {t.receiptAddress}
             </p>
-            <div className="mt-1.5 inline-block px-3 py-0.5 rounded-sm bg-[#E2DDCF] border border-[#D6D0C4] text-[10px] font-bold text-slate-700 uppercase">
+            <div className="mt-1.5 inline-block px-3 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-700 uppercase">
               {language === 'bn' ? 'অফিসিয়াল ভাড়া জমার রসিদ' : 'Official Rent Payment Receipt'}
             </div>
           </div>
 
           {/* 2. Key Receipt Identifiers & Status Stamp */}
-          <div className="grid grid-cols-2 gap-3 bg-[#EBE7E0] p-3 sm:p-3.5 rounded-sm border border-[#D6D0C4]/80 text-xs">
+          <div className="grid grid-cols-2 gap-3 bg-slate-50 p-3 sm:p-3.5 rounded-xl border border-slate-200/80 text-xs">
             <div>
               <span className="text-slate-400 font-bold block uppercase text-[10px]">
                 {t.receiptDate}
               </span>
-              <span className="font-bold font-mono text-sm text-slate-900">{rentRecord.date}</span>
+              <span className="font-bold font-mono tabular-nums text-sm text-slate-900">{rentRecord.date}</span>
             </div>
             
             <div className="text-right">
               <span className="text-slate-400 font-bold block uppercase text-[10px]">
                 {t.receiptNo}
               </span>
-              <span className="font-mono font-bold text-sm text-[#4F46E5]">
+              <span className="font-mono tabular-nums font-bold text-sm text-indigo-600">
                 #NK-{rentRecord.id.substring(0, 8).toUpperCase()}
               </span>
             </div>
           </div>
 
           {/* 3. Tenant & Room Details Grid */}
-          <div className="grid grid-cols-2 gap-3 text-xs bg-[#EBE7E0]/60 p-3 rounded-sm border border-[#D6D0C4]/60">
+          <div className="grid grid-cols-2 gap-3 text-xs bg-slate-50/70 p-3 rounded-xl border border-slate-200/70">
             <div>
               <span className="text-slate-400 text-[11px] block font-semibold">{t.receivedFrom}</span>
               <span className="font-black text-sm text-slate-900 block mt-0.5">{rentRecord.tenant}</span>
               {rentRecord.phone && (
-                <span className="text-[11px] font-mono text-slate-500 block">{rentRecord.phone}</span>
+                <span className="text-[11px] font-mono tabular-nums text-slate-500 block">{rentRecord.phone}</span>
               )}
             </div>
 
             <div className="text-right">
               <span className="text-slate-400 text-[11px] block font-semibold">{t.roomAssigned}</span>
-              <span className="font-black text-sm text-[#4F46E5] block mt-0.5">{t.roomText} {rentRecord.room}</span>
+              <span className="font-black text-sm text-indigo-600 block mt-0.5">{t.roomText} {rentRecord.room}</span>
             </div>
           </div>
 
           {/* 4. Itemized Payment Breakdown Table */}
-          <div className="rounded-sm border border-[#D6D0C4] overflow-hidden shadow-none bg-white">
-            <div className="bg-[#E2DDCF] px-3 py-1.5 border-b border-[#D6D0C4] flex items-center justify-between text-[11px] font-bold text-slate-700">
-              <span className="flex items-center gap-1">
-                <i className="fi fi-sr-document text-sm text-[#4F46E5]" />
+          <div className="rounded-xl border border-slate-200 overflow-hidden shadow-none bg-white">
+            <div className="bg-slate-100 px-3 py-2 border-b border-slate-200 flex items-center justify-between text-[11px] font-bold text-slate-700">
+              <span className="flex items-center gap-1.5">
+                <i className="fi fi-sr-document text-xs text-indigo-600" />
                 {language === 'bn' ? 'বিলের বিস্তারিত বিবরণ' : 'Itemized Bill Breakdown'}
               </span>
               <span>{language === 'bn' ? 'টাকা (TK)' : 'Amount (TK)'}</span>
@@ -429,11 +429,11 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                 )}
 
                 {/* Total Bill Package Line */}
-                <tr className="bg-[#E2DDCF]/80 font-bold border-t border-[#D6D0C4]">
+                <tr className="bg-slate-100/90 font-bold border-t border-slate-200">
                   <td className="p-2.5 text-slate-900 font-bold">
                     {language === 'bn' ? 'সর্বমোট পাওনা (Total Payable Rent)' : 'Total Payable Rent'}
                   </td>
-                  <td className="p-2.5 text-right font-black text-slate-900 text-sm font-mono">
+                  <td className="p-2.5 text-right font-black text-slate-900 text-sm font-mono tabular-nums">
                     {formatCurrency(totalPayable)}
                   </td>
                 </tr>
@@ -444,7 +444,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                     <i className="fi fi-sr-check-circle text-sm text-emerald-600 shrink-0" />
                     <span>{t.paidAmountText}</span>
                   </td>
-                  <td className="p-2.5 text-right font-black text-sm text-emerald-600 font-mono">
+                  <td className="p-2.5 text-right font-black text-sm text-emerald-600 font-mono tabular-nums">
                     {formatCurrency(rentRecord.paid)}
                   </td>
                 </tr>
@@ -454,7 +454,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                   <td className="p-2.5 font-bold text-slate-700">
                     {effectiveDue < 0 ? (language === 'bn' ? 'অগ্রিম জমা (Advance Payment)' : 'Advance Payment') : t.remainingDueText}
                   </td>
-                  <td className={`p-2.5 text-right font-black text-sm font-mono ${effectiveDue > 0 ? 'text-rose-600' : (effectiveDue < 0 ? 'text-emerald-600' : 'text-slate-500')}`}>
+                  <td className={`p-2.5 text-right font-black text-sm font-mono tabular-nums ${effectiveDue > 0 ? 'text-rose-600' : (effectiveDue < 0 ? 'text-emerald-600' : 'text-slate-500')}`}>
                     {formatCurrency(Math.abs(effectiveDue))}
                   </td>
                 </tr>
@@ -463,7 +463,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
           </div>
 
           {/* 5. Payment Remarks / Status Stamp Box */}
-          <div className="flex items-center justify-between text-xs bg-[#EBE7E0] p-3 rounded-sm border border-[#D6D0C4]/80">
+          <div className="flex items-center justify-between text-xs bg-slate-50 p-3 rounded-xl border border-slate-200/80">
             <div>
               <div className="text-[10px] font-bold uppercase text-slate-400">
                 {language === 'bn' ? 'পরিশোধের অবস্থা' : 'Payment Status'}
@@ -525,7 +525,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
           </div>
 
           {/* Computer Generated Notice */}
-          <div className="text-[9px] text-center text-slate-400 font-mono pt-1.5 border-t border-[#D6D0C4]">
+          <div className="text-[9px] text-center text-slate-400 font-mono pt-1.5 border-t border-slate-200">
             {language === 'bn' ? 'কম্পিউটার থেকে স্বয়ংক্রিয়ভাবে প্রস্তুতকৃত রসিদ। কোনো স্বাক্ষরের প্রয়োজন নেই।' : 'Computer generated payment record. Valid without physical seal.'}
           </div>
         </div>

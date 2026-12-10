@@ -5,6 +5,7 @@ import { formatCategory } from './ExpenseSection';
 import { 
   BarChart, 
   Bar, 
+  CartesianGrid,
   XAxis, 
   YAxis, 
   Tooltip, 
@@ -142,20 +143,58 @@ export const AnalyticsCharts: React.FC<AnalyticsChartsProps> = ({
   // Format label for active period display
   const periodLabel = `${selectedYear !== 'all' ? selectedYear : (language === 'bn' ? 'সকল বছর' : 'All Years')} ${selectedMonth !== 'all' ? (t.months ? t.months[parseInt(selectedMonth, 10) - 1] : selectedMonth) : ''}`.trim();
 
+  const netBalance = totalIncome - totalExpenses;
+
   return (
-    <div className="rounded-[32px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 sm:p-8 mb-6 shadow-sm space-y-6">
+    <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-5 sm:p-6 mb-6 shadow-xs space-y-6 animate-fadeIn">
       {/* Title */}
-      <div className="flex items-center gap-3.5 pb-5 border-b border-slate-100 dark:border-slate-800">
-        <div className="w-11 h-11 rounded-full bg-indigo-50 dark:bg-indigo-900/30 text-[#4F46E5] dark:text-indigo-400 flex items-center justify-center font-bold text-lg shrink-0 border border-indigo-100 dark:border-indigo-800/30">
-          <i className="fi fi-sr-chart-line-up text-lg" />
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
+        <div className="flex items-center gap-3.5">
+          <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0 border border-indigo-100 dark:border-indigo-900/50">
+            <i className="fi fi-sr-chart-line-up text-base" />
+          </div>
+          <div>
+            <h3 className="text-base md:text-lg font-bold text-slate-900 dark:text-white tracking-tight">
+              {t.analyticsTitle}
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {t.analyticsSubtitle} · {periodLabel}
+            </p>
+          </div>
         </div>
-        <div>
-          <h3 className="text-base md:text-lg font-extrabold text-slate-900 dark:text-white tracking-tight">
-            {t.analyticsTitle}
-          </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-            {t.analyticsSubtitle} ({periodLabel})
-          </p>
+      </div>
+
+      {/* Period Summary Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/80 dark:divide-slate-800 border border-slate-200/80 dark:border-slate-800 rounded-xl bg-slate-50/70 dark:bg-slate-800/30">
+        <div className="p-3.5 sm:px-4">
+          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
+            {language === 'bn' ? 'মোট আদায়' : 'Collected Income'}
+          </span>
+          <span className="text-base sm:text-lg font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400 mt-0.5 block">
+            {formatCurrency(totalIncome)}
+          </span>
+        </div>
+        <div className="p-3.5 sm:px-4">
+          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
+            {language === 'bn' ? 'মোট খরচ' : 'Operating Expenses'}
+          </span>
+          <span className="text-base sm:text-lg font-bold font-mono tabular-nums text-rose-600 dark:text-rose-400 mt-0.5 block">
+            {formatCurrency(totalExpenses)}
+          </span>
+        </div>
+        <div className="p-3.5 sm:px-4">
+          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
+            {language === 'bn' ? 'নিট ব্যালেন্স' : 'Net Cashflow'}
+          </span>
+          <span
+            className={`text-base sm:text-lg font-bold font-mono tabular-nums mt-0.5 block ${
+              netBalance >= 0
+                ? 'text-indigo-600 dark:text-indigo-400'
+                : 'text-rose-600 dark:text-rose-400'
+            }`}
+          >
+            {formatCurrency(netBalance)}
+          </span>
         </div>
       </div>
 
@@ -163,7 +202,7 @@ export const AnalyticsCharts: React.FC<AnalyticsChartsProps> = ({
         {/* Monthly Income vs Expense Bar Chart */}
         <div className="border-t sm:border-t-0 pt-4 sm:pt-0">
           <div className="flex items-center gap-2 mb-4">
-            <i className="fi fi-sr-arrow-trend-up text-base text-indigo-600 dark:text-indigo-400" />
+            <i className="fi fi-sr-arrow-trend-up text-sm text-indigo-600 dark:text-indigo-400" />
             <h4 className="text-sm font-bold text-slate-900 dark:text-white">
               {t.chartIncomeVsExpense} ({activeYear})
             </h4>
@@ -172,8 +211,9 @@ export const AnalyticsCharts: React.FC<AnalyticsChartsProps> = ({
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={monthlyData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <XAxis dataKey="month" tick={{ fontSize: 10, fill: '#64748b' }} />
-                <YAxis tick={{ fontSize: 10, fill: '#64748b' }} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#94a3b8" opacity={0.18} vertical={false} />
+                <XAxis dataKey="month" tick={{ fontSize: 10, fill: '#64748b' }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 10, fill: '#64748b' }} axisLine={false} tickLine={false} />
                 <Tooltip
                   contentStyle={{
                     backgroundColor: '#0f172a',

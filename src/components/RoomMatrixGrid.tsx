@@ -184,7 +184,7 @@ export const RoomMatrixGrid: React.FC<RoomMatrixGridProps> = ({
   return (
     <div
       id="roomMatrixWidget"
-      className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xs space-y-5"
+      className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-5 sm:p-6 shadow-xs space-y-5"
     >
       {/* Header & Title */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
@@ -202,7 +202,7 @@ export const RoomMatrixGrid: React.FC<RoomMatrixGridProps> = ({
         {onNavigateTab && (
           <button
             onClick={() => onNavigateTab('rooms')}
-            className="self-start sm:self-auto text-xs font-semibold px-3.5 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            className="self-start sm:self-auto text-xs font-semibold px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200/80 dark:hover:bg-slate-700 border border-slate-200/90 dark:border-slate-700 transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <i className="fi fi-sr-apps text-xs text-indigo-600 dark:text-indigo-400" />
             <span>{language === 'bn' ? 'রুম তালিকা পরিচালনা' : 'Manage Units'}</span>
@@ -210,21 +210,37 @@ export const RoomMatrixGrid: React.FC<RoomMatrixGridProps> = ({
         )}
       </div>
 
-      {/* Summary KPI Bar (Divider Grid) */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50/60 dark:bg-slate-800/30 text-xs">
+      {/* Interactive Summary KPI Bar (Divider Grid) */}
+      <div className="grid grid-cols-2 sm:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/80 dark:divide-slate-800 border border-slate-200/80 dark:border-slate-800 rounded-xl bg-slate-50/70 dark:bg-slate-800/30 text-xs overflow-hidden">
         {/* Total Rooms */}
-        <div className="p-3.5">
+        <button
+          type="button"
+          onClick={() => setFilter('all')}
+          className={`p-3.5 text-left transition-colors cursor-pointer ${
+            filter === 'all'
+              ? 'bg-white dark:bg-slate-800/80'
+              : 'hover:bg-white/70 dark:hover:bg-slate-800/50'
+          }`}
+        >
           <span className="text-[11px] text-slate-500 dark:text-slate-400 block font-medium">
             {t.matrixTotalRooms || 'সর্বমোট রুম'}
           </span>
           <span className="text-base sm:text-lg font-bold text-slate-900 dark:text-white font-mono tabular-nums mt-0.5 block">
             {totalRooms} {language === 'bn' ? 'টি' : 'units'}
           </span>
-        </div>
+        </button>
 
         {/* Occupied */}
-        <div className="p-3.5">
-          <div className="flex items-center justify-between">
+        <button
+          type="button"
+          onClick={() => setFilter(filter === 'occupied' ? 'all' : 'occupied')}
+          className={`p-3.5 text-left transition-colors cursor-pointer ${
+            filter === 'occupied'
+              ? 'bg-white dark:bg-slate-800/80'
+              : 'hover:bg-white/70 dark:hover:bg-slate-800/50'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-1">
             <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
               {t.matrixOccupied || 'ভাড়াকৃত'}
             </span>
@@ -235,30 +251,54 @@ export const RoomMatrixGrid: React.FC<RoomMatrixGridProps> = ({
           <span className="text-base sm:text-lg font-bold text-indigo-600 dark:text-indigo-400 font-mono tabular-nums mt-0.5 block">
             {occupiedCount} {language === 'bn' ? 'টি' : 'units'}
           </span>
-        </div>
+        </button>
 
         {/* Vacant */}
-        <div className="p-3.5">
+        <button
+          type="button"
+          onClick={() => setFilter(filter === 'vacant' ? 'all' : 'vacant')}
+          className={`p-3.5 text-left transition-colors cursor-pointer ${
+            filter === 'vacant'
+              ? 'bg-white dark:bg-slate-800/80'
+              : 'hover:bg-white/70 dark:hover:bg-slate-800/50'
+          }`}
+        >
           <span className="text-[11px] text-slate-500 dark:text-slate-400 block font-medium">
             {t.matrixVacant || 'খালি রুম'}
           </span>
           <span className="text-base sm:text-lg font-bold text-amber-600 dark:text-amber-400 font-mono tabular-nums mt-0.5 block">
             {vacantCount} {language === 'bn' ? 'টি' : 'units'}
           </span>
-        </div>
+        </button>
 
         {/* Paid in Full */}
-        <div className="p-3.5">
+        <button
+          type="button"
+          onClick={() => setFilter(filter === 'paid' ? 'all' : 'paid')}
+          className={`p-3.5 text-left transition-colors cursor-pointer ${
+            filter === 'paid'
+              ? 'bg-white dark:bg-slate-800/80'
+              : 'hover:bg-white/70 dark:hover:bg-slate-800/50'
+          }`}
+        >
           <span className="text-[11px] text-slate-500 dark:text-slate-400 block font-medium">
             {t.matrixPaidRooms || 'পরিশোধিত'}
           </span>
           <span className="text-base sm:text-lg font-bold text-emerald-600 dark:text-emerald-400 font-mono tabular-nums mt-0.5 block">
             {paidCount} {language === 'bn' ? 'টি' : 'units'}
           </span>
-        </div>
+        </button>
 
         {/* Due */}
-        <div className="col-span-2 sm:col-span-1 p-3.5">
+        <button
+          type="button"
+          onClick={() => setFilter(filter === 'due' ? 'all' : 'due')}
+          className={`col-span-2 sm:col-span-1 p-3.5 text-left transition-colors cursor-pointer ${
+            filter === 'due'
+              ? 'bg-white dark:bg-slate-800/80'
+              : 'hover:bg-white/70 dark:hover:bg-slate-800/50'
+          }`}
+        >
           <span className="text-[11px] text-slate-500 dark:text-slate-400 block font-medium">
             {t.matrixDueRooms || 'বকেয়া'}
           </span>
@@ -269,13 +309,13 @@ export const RoomMatrixGrid: React.FC<RoomMatrixGridProps> = ({
               {totalDueSum.toLocaleString()})
             </span>
           </span>
-        </div>
+        </button>
       </div>
 
       {/* Filter Tabs & Search Bar */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
         {/* Segmented Filter Control */}
-        <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl overflow-x-auto scrollbar-none">
+        <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/90 rounded-xl overflow-x-auto scrollbar-none">
           {[
             { id: 'all', label: t.filterAll || 'সকল রুম', count: totalRooms },
             { id: 'paid', label: t.filterPaid || 'পরিশোধিত', count: paidCount },
@@ -285,7 +325,7 @@ export const RoomMatrixGrid: React.FC<RoomMatrixGridProps> = ({
             <button
               key={tab.id}
               onClick={() => setFilter(tab.id as FilterStatus)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer flex items-center gap-1.5 ${
                 filter === tab.id
                   ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -301,7 +341,7 @@ export const RoomMatrixGrid: React.FC<RoomMatrixGridProps> = ({
 
         {/* Quick Search */}
         <div className="relative min-w-[200px] sm:w-64">
-          <i className="fi fi-sr-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs" />
+          <i className="fi fi-sr-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs pointer-events-none" />
           <input
             type="text"
             value={searchTerm}
@@ -309,18 +349,42 @@ export const RoomMatrixGrid: React.FC<RoomMatrixGridProps> = ({
             placeholder={
               language === 'bn' ? 'গ্রিডে রুম বা ভাড়াটিয়া খুঁজুন...' : 'Search matrix...'
             }
-            className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            className="w-full pl-8 pr-7 py-2 text-xs bg-slate-50 dark:bg-slate-800/80 border border-slate-200/90 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white placeholder-slate-400 focus:bg-white dark:focus:bg-slate-900 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition-all"
           />
+          {searchTerm && (
+            <button
+              type="button"
+              onClick={() => setSearchTerm('')}
+              aria-label="Clear filter"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+            >
+              <i className="fi fi-sr-cross text-[10px]" />
+            </button>
+          )}
         </div>
       </div>
 
       {/* Visual Room Cards Grid */}
       {filteredRooms.length === 0 ? (
-        <div className="text-center py-8 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl text-slate-400 text-xs">
-          <i className="fi fi-sr-box-open text-2xl mb-1 block" />
-          {language === 'bn'
-            ? 'কোনো রুমের তথ্য পাওয়া যায়নি'
-            : 'No units match current filter'}
+        <div className="text-center py-10 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl text-slate-400 text-xs space-y-2">
+          <i className="fi fi-sr-box-open text-2xl block opacity-70" />
+          <p>
+            {language === 'bn'
+              ? 'কোনো রুমের তথ্য পাওয়া যায়নি'
+              : 'No units match current filter'}
+          </p>
+          {(filter !== 'all' || searchTerm) && (
+            <button
+              type="button"
+              onClick={() => {
+                setFilter('all');
+                setSearchTerm('');
+              }}
+              className="mt-1 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 font-semibold transition-colors cursor-pointer"
+            >
+              {language === 'bn' ? 'সব রুম দেখুন' : 'Reset Filter'}
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5">
@@ -332,12 +396,12 @@ export const RoomMatrixGrid: React.FC<RoomMatrixGridProps> = ({
             return (
               <div
                 key={item.room.id}
-                className={`rounded-xl p-4 border transition-colors flex flex-col justify-between ${
+                className={`rounded-xl p-4 border transition-all duration-150 flex flex-col justify-between ${
                   isVacant
-                    ? 'bg-slate-50/40 dark:bg-slate-800/20 border-dashed border-slate-300 dark:border-slate-700'
+                    ? 'bg-slate-50/50 dark:bg-slate-800/20 border-dashed border-slate-300 dark:border-slate-700'
                     : isPaid
-                    ? 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-emerald-300 dark:hover:border-emerald-800'
-                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-rose-300 dark:hover:border-rose-800'
+                    ? 'bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 hover:border-emerald-300 dark:hover:border-emerald-800 hover:shadow-sm'
+                    : 'bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 hover:border-rose-300 dark:hover:border-rose-800 hover:shadow-sm'
                 }`}
               >
                 {/* Top: Room No, Meter No, Status Label */}

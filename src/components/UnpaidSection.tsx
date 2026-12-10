@@ -110,11 +110,10 @@ export const UnpaidSection: React.FC<UnpaidSectionProps> = ({
     window.location.href = `sms:${item.tenant.phone}?body=${encodeURIComponent(msg)}`;
   };
 
-  const sendWhatsApp = (item: UnpaidTenantItem) => {
-    if (!item?.tenant) return;
+  const getWhatsAppUrl = (item: UnpaidTenantItem) => {
     const clean = getCleanPhone(item.tenant.phone);
     const msg = t.waMessageTemplate(item.tenant.name, item.tenant.room, item.estimatedDue);
-    window.open(`https://wa.me/${clean}?text=${encodeURIComponent(msg)}`, '_blank');
+    return `https://wa.me/${clean}?text=${encodeURIComponent(msg)}`;
   };
 
   const monthName =
@@ -123,7 +122,7 @@ export const UnpaidSection: React.FC<UnpaidSectionProps> = ({
       : '';
 
   return (
-    <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 mb-6 shadow-xs">
+    <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 p-5 sm:p-6 mb-6 shadow-xs animate-fadeIn">
       {/* Title & Actions */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-slate-100 dark:border-slate-800">
         <div>
@@ -270,13 +269,15 @@ export const UnpaidSection: React.FC<UnpaidSectionProps> = ({
                           <i className="fi fi-sr-phone-call text-xs" />
                         </button>
 
-                        <button
-                          onClick={() => sendWhatsApp(item)}
-                          className="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors cursor-pointer"
+                        <a
+                          href={getWhatsAppUrl(item)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors cursor-pointer inline-flex items-center justify-center"
                           title={t.actionWa}
                         >
                           <i className="fi fi-sr-comment text-xs" />
-                        </button>
+                        </a>
 
                         <button
                           onClick={() => onQuickPay(item)}

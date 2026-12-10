@@ -22,25 +22,38 @@ export const Toast: React.FC<ToastProps> = ({ toast, onClose }) => {
 
   if (!toast) return null;
 
-  const bgColors = {
-    success: 'bg-emerald-600 text-white border-emerald-400/40',
-    error: 'bg-rose-600 text-white border-rose-400/40',
-    info: 'bg-indigo-600 text-white border-indigo-400/40',
+  const styles = {
+    success:
+      'bg-slate-900/95 dark:bg-slate-800/95 text-white border-emerald-500/40',
+    error:
+      'bg-rose-600/95 text-white border-rose-400/40',
+    info:
+      'bg-slate-900/95 dark:bg-slate-800/95 text-white border-indigo-500/40',
   };
 
   const icons = {
-    success: <i className="fi fi-sr-check-circle text-lg shrink-0" />,
-    error: <i className="fi fi-sr-info text-lg shrink-0" />,
-    info: <i className="fi fi-sr-info text-lg shrink-0" />,
+    success: <i className="fi fi-sr-check-circle text-base text-emerald-400 shrink-0" />,
+    error: <i className="fi fi-sr-exclamation text-base text-white shrink-0" />,
+    info: <i className="fi fi-sr-info text-base text-indigo-400 shrink-0" />,
   };
 
   return (
-    <div className="fixed bottom-5 right-5 z-50 no-print animate-slideUp">
-      <div className={`flex items-center gap-3 px-4 py-3 rounded-2xl border shadow-sm text-xs md:text-sm font-bold max-w-sm ${bgColors[toast.type]}`}>
+    <div
+      role="status"
+      aria-live="polite"
+      className="toast fixed top-4 left-4 right-4 sm:left-auto sm:top-5 sm:right-5 z-[90] no-print animate-fadeIn pointer-events-none flex justify-end"
+    >
+      <div
+        className={`pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl border backdrop-blur-md shadow-xl text-xs sm:text-sm font-semibold max-w-sm w-full sm:w-auto ${styles[toast.type]}`}
+      >
         {icons[toast.type]}
-        <span className="flex-1">{toast.message}</span>
-        <button onClick={onClose} className="opacity-80 hover:opacity-100 p-0.5">
-          <i className="fi fi-sr-cross" />
+        <span className="flex-1 leading-snug">{toast.message}</span>
+        <button
+          onClick={onClose}
+          aria-label="Dismiss notification"
+          className="opacity-70 hover:opacity-100 p-1 rounded-lg hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+        >
+          <i className="fi fi-sr-cross text-[10px]" />
         </button>
       </div>
     </div>

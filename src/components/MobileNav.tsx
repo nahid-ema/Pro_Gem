@@ -73,8 +73,11 @@ export const MobileNav: React.FC<MobileNavProps> = ({
   ];
 
   return (
-    <div className="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 pb-safe no-print">
-      <div className="flex items-center overflow-x-auto scrollbar-none px-1.5 py-1.5 gap-0.5">
+    <nav
+      aria-label={language === 'bn' ? 'মোবাইল নেভিগেশন' : 'Mobile Navigation'}
+      className="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800/80 shadow-[0_-4px_20px_-6px_rgba(15,23,42,0.08)] pb-safe no-print"
+    >
+      <div className="flex items-center overflow-x-auto scrollbar-none px-1.5 py-1 gap-0.5">
         {tabs.map((tab) => {
           const isActive = activeTab === tab.id;
           const isUnpaidTab = tab.id === 'unpaid' && (tab.badge || 0) > 0;
@@ -83,12 +86,16 @@ export const MobileNav: React.FC<MobileNavProps> = ({
             <button
               key={tab.id}
               onClick={() => onTabChange(tab.id)}
-              className={`relative flex flex-col items-center justify-center min-w-[66px] px-2 py-1.5 rounded-xl transition-colors cursor-pointer shrink-0 ${
+              aria-current={isActive ? 'page' : undefined}
+              className={`relative flex flex-col items-center justify-center min-w-[66px] min-h-[50px] px-2 py-1.5 rounded-xl transition-colors cursor-pointer shrink-0 ${
                 isActive
-                  ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50/70 dark:bg-indigo-950/40'
+                  ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50/80 dark:bg-indigo-950/50'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
+              {isActive && (
+                <span className="absolute top-0 left-1/2 -translate-x-1/2 w-6 h-0.5 rounded-full bg-indigo-600 dark:bg-indigo-400" />
+              )}
               <div className="relative mb-0.5">{tab.icon}</div>
               <span
                 className={`text-[10px] font-semibold truncate w-full text-center ${
@@ -110,6 +117,6 @@ export const MobileNav: React.FC<MobileNavProps> = ({
           );
         })}
       </div>
-    </div>
+    </nav>
   );
 };

@@ -1154,7 +1154,7 @@ export default function App() {
   const activeUserEmail = currentUser?.email || (isLocalUnlocked ? (ownerEmail || 'nahidferdousemonema@gmail.com') : null);
 
   return (
-    <div className="flex h-screen overflow-hidden bg-[#F5F5F0] dark:bg-[#0A0A0A] text-slate-900 dark:text-slate-100 font-sans transition-colors duration-300">
+    <div className="flex h-screen overflow-hidden bg-[#F4F6FA] dark:bg-[#090D16] text-slate-900 dark:text-slate-100 font-sans transition-colors duration-300">
       
       {/* Sidebar (Desktop Only) */}
       <Sidebar 
@@ -1245,6 +1245,7 @@ export default function App() {
                 selectedMonth={selectedMonth}
                 onOpenBatchChecklist={() => setIsBatchChecklistOpen(true)}
                 onOpenMonthlyReport={() => setIsMonthlyReportOpen(true)}
+                onNavigateTab={setActiveTab}
               />
 
               {/* Visual Room Status Matrix Grid */}

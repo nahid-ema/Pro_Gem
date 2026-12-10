@@ -226,18 +226,18 @@ export const BatchRentChecklistModal: React.FC<BatchRentChecklistModalProps> = (
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-900/80 backdrop-blur-xs animate-fadeIn overflow-y-auto">
-      <div className="bg-white dark:bg-[#141414] border border-[#D6D0C4] dark:border-[#262626] rounded-3xl max-w-4xl w-full p-4 sm:p-6 shadow-2xl relative my-auto flex flex-col max-h-[92vh] overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/60 backdrop-blur-xs animate-fadeIn overflow-y-auto">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-4xl w-full p-4 sm:p-6 shadow-2xl relative my-auto flex flex-col max-h-[92vh] overflow-hidden">
         
         {/* Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-[#E8E4DC] dark:border-[#262626] shrink-0">
+        <div className="flex items-start justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800 shrink-0">
           <div>
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-indigo-600" />
-              <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight">
                 {t.batchChecklistTitle || 'মাসিক ভাড়া আদায়ের চেকশিট'}
               </h2>
-              <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-md bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-blue-300">
+              <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">·</span>
+              <span className="text-xs font-mono font-semibold text-indigo-600 dark:text-indigo-400">
                 {monthName} {currentEvalYear}
               </span>
             </div>
@@ -248,66 +248,74 @@ export const BatchRentChecklistModal: React.FC<BatchRentChecklistModalProps> = (
 
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg bg-[#F2EFE8] dark:bg-[#202020] text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
+            aria-label="Close"
+            className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer shrink-0"
           >
-            <i className="fi fi-sr-cross text-sm" />
+            <i className="fi fi-sr-cross text-xs" />
           </button>
         </div>
 
         {/* Progress & Summary Bar */}
-        <div className="py-3.5 px-4 bg-[#FAF8F5] dark:bg-[#1A1A1A] rounded-2xl border border-[#E8E4DC] dark:border-[#262626] mt-4 shrink-0 space-y-2.5">
+        <div className="py-3.5 px-4 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200/80 dark:border-slate-800 mt-4 shrink-0 space-y-2.5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2">
-              <span className="font-bold text-slate-700 dark:text-slate-200">
+              <span className="font-semibold text-slate-600 dark:text-slate-300">
                 {language === 'bn' ? 'সংগ্রহের অগ্রগতি:' : 'Collection Progress:'}
               </span>
-              <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">
+              <span className="font-mono tabular-nums font-bold text-indigo-600 dark:text-indigo-400">
                 {paidCount} / {totalTenants} {language === 'bn' ? 'রুম সম্পন্ন' : 'units paid'} ({percentCollected}%)
               </span>
             </div>
 
-            <div className="flex items-center gap-3 text-xs font-mono">
-              <span className="text-emerald-600 font-bold">
+            <div className="flex items-center gap-3 text-xs font-mono tabular-nums">
+              <span className="text-emerald-600 dark:text-emerald-400 font-bold">
                 {language === 'bn' ? 'আদায়:' : 'Collected:'} {t.currencySymbol}{totalCollectedSum.toLocaleString()}
               </span>
-              <span className="text-rose-600 font-bold">
+              <span className="text-slate-300 dark:text-slate-700">·</span>
+              <span className="text-rose-600 dark:text-rose-400 font-bold">
                 {language === 'bn' ? 'বকেয়া:' : 'Due:'} {t.currencySymbol}{totalOutstandingDue.toLocaleString()}
               </span>
             </div>
           </div>
 
           {/* Progress Bar */}
-          <div className="w-full bg-slate-200 dark:bg-[#2A2A2A] h-2 rounded-full overflow-hidden">
+          <div className="w-full bg-slate-200 dark:bg-slate-700/80 h-2 rounded-full overflow-hidden">
             <div
-              className="h-full bg-gradient-to-r from-indigo-600 to-rose-500 rounded-full transition-all duration-300"
+              className={`h-full rounded-full transition-all duration-300 ${
+                percentCollected >= 100
+                  ? 'bg-emerald-500 dark:bg-emerald-400'
+                  : 'bg-indigo-600 dark:bg-indigo-500'
+              }`}
               style={{ width: `${percentCollected}%` }}
             />
           </div>
         </div>
 
         {/* Action Controls & Batch Button */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 py-3 shrink-0">
-          <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 py-3.5 shrink-0">
+          <div className="flex items-center gap-2.5 flex-wrap">
             {/* Search Input */}
             <div className="relative w-full sm:w-56">
-              <i className="fi fi-sr-search absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs" />
+              <i className="fi fi-sr-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs pointer-events-none" />
               <input
                 type="text"
                 value={searchFilter}
                 onChange={(e) => setSearchFilter(e.target.value)}
                 placeholder={language === 'bn' ? 'ভাড়াটিয়া বা রুম খুঁজুন...' : 'Search tenant or room...'}
-                className="w-full pl-7 pr-2.5 py-1.5 text-xs bg-[#FAF8F5] dark:bg-[#1A1A1A] border border-[#D6D0C4] dark:border-[#333] rounded-lg text-slate-900 dark:text-white"
+                className="w-full pl-8 pr-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white placeholder-slate-400 focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               />
             </div>
 
             {/* Date Picker */}
             <div className="flex items-center gap-1.5 text-xs">
-              <span className="text-slate-500 text-[11px] font-medium">{language === 'bn' ? 'জমার তারিখ:' : 'Date:'}</span>
+              <span className="text-slate-500 dark:text-slate-400 text-[11px] font-medium">
+                {language === 'bn' ? 'জমার তারিখ:' : 'Date:'}
+              </span>
               <input
                 type="date"
                 value={collectionDate}
                 onChange={(e) => setCollectionDate(e.target.value)}
-                className="px-2 py-1.5 text-xs bg-[#FAF8F5] dark:bg-[#1A1A1A] border border-[#D6D0C4] dark:border-[#333] rounded-lg text-slate-900 dark:text-white font-mono"
+                className="px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               />
             </div>
           </div>
@@ -316,18 +324,18 @@ export const BatchRentChecklistModal: React.FC<BatchRentChecklistModalProps> = (
           {unpaidCount > 0 && (
             <button
               onClick={() => setShowConfirmModal(true)}
-              className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
-              <i className="fi fi-sr-bolt text-xs text-amber-300" />
+              <i className="fi fi-sr-bolt text-xs text-amber-200" />
               <span>{t.batchCollectAllBtn || 'সকল বকেয়া ১-ক্লিকে আদায় করুন'} ({unpaidCount})</span>
             </button>
           )}
         </div>
 
         {/* Tenants Checklist Table */}
-        <div className="flex-1 overflow-y-auto border border-[#E8E4DC] dark:border-[#262626] rounded-2xl">
+        <div className="flex-1 overflow-y-auto border border-slate-200/80 dark:border-slate-800 rounded-xl">
           <table className="w-full text-left text-xs border-collapse">
-            <thead className="bg-[#FAF8F5] dark:bg-[#1A1A1A] text-slate-500 dark:text-slate-400 font-bold sticky top-0 border-b border-[#E8E4DC] dark:border-[#262626] z-10">
+            <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 font-semibold sticky top-0 border-b border-slate-200 dark:border-slate-800 z-10">
               <tr>
                 <th className="p-3">{t.thRoomNo}</th>
                 <th className="p-3">{t.thName}</th>
@@ -337,10 +345,10 @@ export const BatchRentChecklistModal: React.FC<BatchRentChecklistModalProps> = (
                 <th className="p-3 text-right">{t.thAction}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-[#222]">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
               {filteredRows.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="p-6 text-center text-slate-400 text-xs">
+                  <td colSpan={6} className="p-8 text-center text-slate-400 text-xs">
                     {language === 'bn' ? 'কোনো তথ্য পাওয়া যায়নি' : 'No tenants found'}
                   </td>
                 </tr>
@@ -348,34 +356,34 @@ export const BatchRentChecklistModal: React.FC<BatchRentChecklistModalProps> = (
                 filteredRows.map((row) => (
                   <tr
                     key={row.tenant.id}
-                    className={`hover:bg-slate-50/80 dark:hover:bg-white/[0.02] transition-colors ${
+                    className={`hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors ${
                       row.isPaid ? 'bg-emerald-50/20 dark:bg-emerald-950/10' : ''
                     }`}
                   >
                     {/* Room */}
-                    <td className="p-3 font-bold font-mono text-slate-900 dark:text-white">
+                    <td className="p-3 font-bold font-mono tabular-nums text-slate-900 dark:text-white whitespace-nowrap">
                       {t.roomText} {row.tenant.room}
                     </td>
 
                     {/* Tenant Info */}
                     <td className="p-3">
-                      <div className="font-bold text-slate-800 dark:text-slate-200">
+                      <div className="font-semibold text-slate-800 dark:text-slate-200">
                         {row.tenant.name}
                       </div>
                       {row.tenant.phone && (
-                        <div className="text-[11px] font-mono text-slate-400">
+                        <div className="text-[11px] font-mono tabular-nums text-slate-400">
                           {row.tenant.phone}
                         </div>
                       )}
                     </td>
 
                     {/* Package */}
-                    <td className="p-3 text-slate-600 dark:text-slate-400 font-mono">
+                    <td className="p-3 text-slate-600 dark:text-slate-400 font-mono tabular-nums">
                       {t.currencySymbol}{row.payableAmount.toLocaleString()}
                     </td>
 
                     {/* Payable / Due */}
-                    <td className="p-3 text-right font-black font-mono tabular-nums">
+                    <td className="p-3 text-right font-bold font-mono tabular-nums">
                       {row.isVacant ? (
                         <span className="text-amber-600 dark:text-amber-400">-</span>
                       ) : row.isPaid ? (
@@ -389,45 +397,44 @@ export const BatchRentChecklistModal: React.FC<BatchRentChecklistModalProps> = (
                       )}
                     </td>
 
-                    {/* Status Badge */}
-                    <td className="p-3 text-center">
+                    {/* Clean Unboxed Status */}
+                    <td className="p-3 text-center text-xs font-semibold whitespace-nowrap">
                       {row.isVacant ? (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">
+                        <span className="text-amber-600 dark:text-amber-400">
                           {t.matrixVacant || 'খালি'}
                         </span>
                       ) : row.isPaid ? (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300">
+                        <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
                           <i className="fi fi-sr-check text-[10px]" />
                           {t.batchAlreadyPaid || 'পরিশোধিত'}
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300">
-                          <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
+                        <span className="text-rose-600 dark:text-rose-400">
                           {t.dueStatus || 'বকেয়া'}
                         </span>
                       )}
                     </td>
 
                     {/* Action */}
-                    <td className="p-3 text-right">
+                    <td className="p-3 text-right whitespace-nowrap">
                       {row.isVacant ? (
-                        <span className="text-[11px] font-semibold text-slate-400">
+                        <span className="text-[11px] font-medium text-slate-400">
                           {language === 'bn' ? 'খালি ফ্লাট' : 'Vacant'}
                         </span>
                       ) : row.isPaid && row.record ? (
                         <button
                           onClick={() => onSelectReceipt(row.record!)}
-                          className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#202020] text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                          className="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
                         >
-                          <i className="fi fi-sr-receipt text-xs mr-1 text-emerald-600" />
+                          <i className="fi fi-sr-receipt text-xs mr-1 text-emerald-600 dark:text-emerald-400" />
                           {t.receiptBtn}
                         </button>
                       ) : (
                         <button
                           onClick={() => handleCollectSingle(row)}
-                          className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1 ml-auto cursor-pointer"
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors shadow-xs inline-flex items-center gap-1 cursor-pointer"
                         >
-                          <i className="fi fi-sr-check text-xs" />
+                          <i className="fi fi-sr-check text-[10px]" />
                           <span>{t.batchMarkPaid || 'পরিশোধ গ্রহণ'}</span>
                         </button>
                       )}
@@ -441,33 +448,33 @@ export const BatchRentChecklistModal: React.FC<BatchRentChecklistModalProps> = (
 
         {/* Confirmation Modal Overlay */}
         {showConfirmModal && (
-          <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-20 rounded-3xl animate-fadeIn">
-            <div className="bg-white dark:bg-[#1A1A1A] border border-[#D6D0C4] dark:border-[#333] p-5 rounded-2xl max-w-md w-full shadow-2xl text-center space-y-4">
-              <div className="w-12 h-12 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 flex items-center justify-center mx-auto text-xl">
+          <div className="absolute inset-0 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 z-20 rounded-2xl animate-fadeIn">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl max-w-md w-full shadow-2xl text-center space-y-4">
+              <div className="w-12 h-12 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-100 dark:border-emerald-900/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto text-lg">
                 <i className="fi fi-sr-bolt" />
               </div>
               <div>
-                <h3 className="text-base font-black text-slate-900 dark:text-white">
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
                   {language === 'bn' ? 'সকল বকেয়া ১-ক্লিকে আদায় নিশ্চিতকরণ' : 'Confirm Batch Collect'}
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
                   {t.batchCollectConfirm || 'আপনি কি সকল বকেয়া ভাড়াটিয়ার সম্পূর্ণ ভাড়া এই মাসের জন্য পরিশোধিত হিসেবে রেকর্ড করতে চান?'}
                 </p>
-                <div className="mt-2 text-xs font-bold text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30 py-1.5 rounded-lg">
+                <div className="mt-3 text-xs font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400 bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900/50 py-2 px-3 rounded-xl">
                   {unpaidCount} {language === 'bn' ? 'টি রুমের মোট' : 'units totaling'} {t.currencySymbol}{totalOutstandingDue.toLocaleString()}
                 </div>
               </div>
-              <div className="flex items-center justify-center gap-2 pt-2">
+              <div className="flex items-center justify-center gap-2.5 pt-1">
                 <button
                   onClick={() => setShowConfirmModal(false)}
-                  className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-[#2A2A2A] text-slate-700 dark:text-slate-300 text-xs font-bold hover:bg-slate-200 cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
                 >
                   {t.cancelBtn}
                 </button>
                 <button
                   onClick={handleExecuteBatchAll}
                   disabled={isProcessing}
-                  className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md cursor-pointer disabled:opacity-50"
+                  className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
                 >
                   {isProcessing ? '...' : (language === 'bn' ? 'হ্যাঁ, সম্পূর্ণ আদায় করুন' : 'Confirm & Collect All')}
                 </button>

@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Language } from '../types';
 import { getTranslation } from '../data/translations';
 import { auth, isFirebaseInitialized } from '../lib/firebase';
+import { Logo } from './Logo';
 import { 
   signInWithEmailAndPassword, 
   createUserWithEmailAndPassword, 
@@ -31,10 +32,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onLogout,
   onUnlockOwner,
 }) => {
-  if (!isOpen) return null;
-
-  const t = getTranslation(language);
-
   const [mode, setMode] = useState<AuthMode>('signIn');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -42,6 +39,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [statusMsg, setStatusMsg] = useState('');
   const [isError, setIsError] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [isOpen, onClose]);
+
+  if (!isOpen) return null;
+
+  const t = getTranslation(language);
 
   const resetFormState = () => {
     setStatusMsg('');
@@ -201,20 +211,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/80 animate-fadeIn">
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-md w-full p-6 shadow-xl relative">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-xs animate-fadeIn">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl relative">
         <button
           onClick={onClose}
-          className="absolute right-4 top-4 p-2 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400 hover:text-slate-800 dark:hover:text-white transition-colors cursor-pointer"
+          aria-label="Close"
+          className="absolute right-4 top-4 p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
         >
-          <i className="fi fi-sr-cross text-base" />
+          <i className="fi fi-sr-cross text-xs" />
         </button>
 
         <div className="text-center mb-6">
-          <div className="w-12 h-12 rounded-2xl bg-[#4F46E5] text-white flex items-center justify-center font-black text-xl mx-auto mb-3 shadow-none">
-            🏠
+          <div className="w-12 h-12 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-100 dark:border-indigo-900/50 flex items-center justify-center mx-auto mb-3 p-2">
+            <Logo className="w-8 h-8" />
           </div>
-          <h3 className="text-lg font-bold text-slate-900 dark:text-white">
+          <h3 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">
             {t.appName}
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -223,20 +234,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         </div>
 
         {userEmail ? (
-          <div className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-5 text-center space-y-4">
-            <i className="fi fi-sr-check-circle text-4xl text-emerald-500 mx-auto" />
+          <div className="bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 rounded-xl p-5 text-center space-y-4">
+            <i className="fi fi-sr-check-circle text-3xl text-emerald-500 mx-auto block" />
             <div>
-              <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold block mb-1">
+              <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold block mb-1.5">
                 {language === 'bn' ? 'বর্তমান কানেক্টেড ইউজার:' : 'Currently signed in as:'}
               </span>
-              <p className="text-sm font-bold font-mono text-slate-900 dark:text-white bg-slate-100 dark:bg-slate-900 py-1.5 px-3 rounded-lg inline-block">
+              <p className="text-xs sm:text-sm font-bold font-mono text-slate-900 dark:text-white bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 py-1.5 px-3 rounded-lg inline-block max-w-full truncate">
                 {userEmail}
               </p>
             </div>
 
             <button
               onClick={handleLogout}
-              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs shadow-none transition-colors cursor-pointer"
+              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs transition-colors cursor-pointer"
             >
               <i className="fi fi-sr-sign-out-alt" />
               <span>{t.logoutBtn}</span>
@@ -245,13 +256,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         ) : (
           <div>
             {/* Tab selection for Sign In / Sign Up / Reset */}
-            <div className="flex bg-slate-100 dark:bg-slate-800 p-1 rounded-full mb-5 text-xs font-semibold">
+            <div className="flex bg-slate-100 dark:bg-slate-800 p-1 rounded-xl mb-5 text-xs font-semibold">
               <button
                 type="button"
                 onClick={() => switchMode('signIn')}
-                className={`flex-1 py-1.5 rounded-sm transition-all cursor-pointer ${
+                className={`flex-1 py-1.5 rounded-lg transition-all cursor-pointer ${
                   mode === 'signIn'
-                    ? 'bg-[#F5F5F0] dark:bg-[#1A1A1A]/80 text-[#4F46E5] shadow-none font-bold'
+                    ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs font-bold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
@@ -260,9 +271,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <button
                 type="button"
                 onClick={() => switchMode('signUp')}
-                className={`flex-1 py-1.5 rounded-sm transition-all cursor-pointer ${
+                className={`flex-1 py-1.5 rounded-lg transition-all cursor-pointer ${
                   mode === 'signUp'
-                    ? 'bg-[#F5F5F0] dark:bg-[#1A1A1A]/80 text-[#4F46E5] shadow-none font-bold'
+                    ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs font-bold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
@@ -276,14 +287,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   {language === 'bn' ? 'ইমেইল অ্যাড্রেস' : 'Email Address'}
                 </label>
                 <div className="relative">
-                  <i className="fi fi-sr-envelope text-base absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <i className="fi fi-sr-envelope text-xs absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                   <input
                     type="email"
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="user@example.com"
-                    className="w-full pl-10 pr-3 py-2 rounded-sm border border-[#D6D0C4] dark:border-slate-800 bg-[#EBE7E0] dark:bg-slate-800 text-xs md:text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#4F46E5]"
+                    className="w-full pl-10 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs md:text-sm text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition-all"
                   />
                 </div>
               </div>
@@ -298,21 +309,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       <button
                         type="button"
                         onClick={() => switchMode('resetPassword')}
-                        className="text-[11px] font-semibold text-[#4F46E5] hover:underline cursor-pointer"
+                        className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
                       >
                         {language === 'bn' ? 'পাসওয়ার্ড ভুলে গেছেন?' : 'Forgot Password?'}
                       </button>
                     )}
                   </div>
                   <div className="relative">
-                    <i className="fi fi-sr-key text-base absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <i className="fi fi-sr-key text-xs absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                     <input
                       type="password"
                       required
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="••••••••"
-                      className="w-full pl-10 pr-3 py-2 rounded-sm border border-[#D6D0C4] dark:border-slate-800 bg-[#EBE7E0] dark:bg-slate-800 text-xs md:text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#4F46E5]"
+                      className="w-full pl-10 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs md:text-sm text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition-all"
                     />
                   </div>
                 </div>
@@ -324,21 +335,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     {language === 'bn' ? 'পাসওয়ার্ড নিশ্চিত করুন' : 'Confirm Password'}
                   </label>
                   <div className="relative">
-                    <i className="fi fi-sr-key text-base absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <i className="fi fi-sr-key text-xs absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                     <input
                       type="password"
                       required
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="••••••••"
-                      className="w-full pl-10 pr-3 py-2 rounded-sm border border-[#D6D0C4] dark:border-slate-800 bg-[#EBE7E0] dark:bg-slate-800 text-xs md:text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#4F46E5]"
+                      className="w-full pl-10 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs md:text-sm text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition-all"
                     />
                   </div>
                 </div>
               )}
 
               {statusMsg && (
-                <div className={`p-3 rounded-sm text-xs font-semibold flex items-center gap-2 ${
+                <div className={`p-3 rounded-xl text-xs font-semibold flex items-center gap-2 ${
                   isError 
                     ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800' 
                     : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
@@ -351,7 +362,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full py-2.5 rounded-sm bg-[#4F46E5] text-white hover:bg-[#4338CA] font-bold text-xs md:text-sm shadow-none transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                className="w-full py-2.5 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 font-semibold text-xs md:text-sm shadow-xs transition-colors flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
               >
                 {mode === 'signIn' && <i className="fi fi-sr-sign-in-alt" />}
                 {mode === 'signUp' && <i className="fi fi-sr-user-add" />}
@@ -380,10 +391,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
             <div className="relative my-4">
               <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-[#D6D0C4] dark:border-slate-800"></div>
+                <div className="w-full border-t border-slate-200 dark:border-slate-800"></div>
               </div>
               <div className="relative flex justify-center text-[10px] uppercase font-bold text-slate-400">
-                <span className="bg-[#F5F5F0] dark:bg-[#1A1A1A]/80 px-2">
+                <span className="bg-white dark:bg-slate-900 px-2.5">
                   {language === 'bn' ? 'অথবা' : 'OR'}
                 </span>
               </div>
@@ -393,7 +404,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               type="button"
               onClick={handleGoogleSignIn}
               disabled={isLoading}
-              className="w-full py-2.5 rounded-sm bg-[#F2F0EB] dark:bg-[#2A2A2A] hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-semibold text-xs shadow-none transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-semibold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
               <svg className="w-4 h-4" viewBox="0 0 24 24">
                 <path
@@ -416,16 +427,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <span>{language === 'bn' ? 'গুগল দিয়ে প্রবেশ করুন' : 'Continue with Google'}</span>
             </button>
 
-            <div className="mt-4 pt-3 border-t border-[#D6D0C4] dark:border-slate-800 text-center">
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-2">
+            <div className="mt-4 pt-3.5 border-t border-slate-100 dark:border-slate-800 text-center">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-2.5 leading-relaxed">
                 {language === 'bn'
-                  ? '💡 টিপস: ফায়ারবেস লগইন ছাড়া সিকিউরিটি পিন (ডিফল্ট: 1234) দিয়েও সম্পূর্ণ অ্যাপ নিরাপদ রাখতে পারেন।'
-                  : '💡 Note: If Firebase Auth is not enabled by the project owner, you can use the built-in Master Security PIN (Default: 1234) for full access.'}
+                  ? 'ফায়ারবেস লগইন ছাড়া সিকিউরিটি পিন (ডিফল্ট: 1234) দিয়েও সম্পূর্ণ অ্যাপ নিরাপদ রাখতে পারেন।'
+                  : 'You can also use the built-in Master Security PIN (Default: 1234) for full access.'}
               </p>
               <button
                 type="button"
                 onClick={onClose}
-                className="w-full py-2 rounded-sm border border-[#D6D0C4] dark:border-slate-800 bg-[#F5F5F0] dark:bg-slate-800 hover:bg-[#EBE7E0] dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-semibold text-xs cursor-pointer transition-colors"
+                className="w-full py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-semibold text-xs cursor-pointer transition-colors"
               >
                 {language === 'bn' ? 'সিকিউরিটি পিন দিয়ে চালু রাখুন' : 'Continue with Security PIN'}
               </button>
