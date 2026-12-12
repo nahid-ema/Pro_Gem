@@ -9,6 +9,18 @@ interface PDFExportOptions {
   scale?: number;
 }
 
+export interface ThermalReceiptPDFOptions {
+  fileName: string;
+  /** Physical paper roll width in mm (default 58mm = 164.4pt) */
+  paperWidthMm?: number;
+  /** Printable content width in mm (default 48mm for 58mm thermal printers) */
+  printableWidthMm?: number;
+  /** Top & bottom margin in mm (default 2.5mm) */
+  verticalMarginMm?: number;
+  /** High-DPI capture multiplier (default 4) */
+  scale?: number;
+}
+
 export interface FallbackReportData {
   title: string;
   subtitle?: string;
@@ -337,3 +349,179 @@ export async function exportElementToPDF(
     }
   }
 }
+
+/**
+ * Captures a 48mm thermal receipt element at high DPI in pure light mode (#000000 on #ffffff)
+ * after waiting for Bangla webfonts (Noto Sans Bengali) to load.
+ */
+async function captureThermalReceiptCanvas(
+  element: HTMLElement,
+  printableWidthMm = 48,
+  scale = 4
+): Promise<HTMLCanvasElement> {
+  if (typeof document !== 'undefined' && 'fonts' in document && document.fonts?.ready) {
+    try {
+      await document.fonts.ready;
+    } catch (_) {
+      // Proceed even if fonts.ready rejects
+    }
+  }
+
+  const host = document.createElement('div');
+  host.style.position = 'fixed';
+  host.style.top = '-99999px';
+  host.style.left = '0';
+  host.style.width = `${printableWidthMm}mm`;
+  host.style.margin = '0';
+  host.style.padding = '0';
+  host.style.border = '0';
+  host.style.backgroundColor = '#ffffff';
+  host.style.color = '#000000';
+  host.style.colorScheme = 'light';
+  host.style.pointerEvents = 'none';
+  host.style.zIndex = '-9999';
+
+  const clone = element.cloneNode(true) as HTMLElement;
+  clone.style.width = `${printableWidthMm}mm`;
+  clone.style.maxWidth = `${printableWidthMm}mm`;
+  clone.style.minWidth = `${printableWidthMm}mm`;
+  clone.style.boxSizing = 'border-box';
+  clone.style.height = 'auto';
+  clone.style.maxHeight = 'none';
+  clone.style.overflow = 'visible';
+  clone.style.margin = '0';
+  clone.style.padding = '0';
+  clone.style.backgroundColor = '#ffffff';
+  clone.style.color = '#000000';
+  clone.style.fontFamily = '"Noto Sans Bengali", "Google Sans", system-ui, -apple-system, sans-serif';
+
+  host.appendChild(clone);
+  document.body.appendChild(host);
+
+  try {
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+    );
+
+    const rect = clone.getBoundingClientRect();
+    const width = Math.max(Math.ceil(rect.width), 180);
+    const height = Math.max(Math.ceil(Math.max(clone.scrollHeight, rect.height)), 100);
+
+    const canvas = await domToImage.toCanvas(clone, {
+      bgcolor: '#ffffff',
+      width: width * scale,
+      height: height * scale,
+      style: {
+        transform: `scale(${scale})`,
+        transformOrigin: 'top left',
+        width: `${width}px`,
+        height: `${height}px`,
+        maxHeight: 'none',
+        overflow: 'visible',
+        margin: '0',
+        padding: '0',
+        backgroundColor: '#ffffff',
+        color: '#000000',
+      },
+    });
+
+    return canvas;
+  } finally {
+    if (host.parentNode) {
+      host.parentNode.removeChild(host);
+    }
+  }
+}
+
+/**
+ * Exports a receipt HTML element as a STRICTLY SINGLE-PAGE 58mm thermal printer PDF.
+ * - Page width: exact 58mm (164.4pt)
+ * - Printable content width: 48mm centered (5mm roll margins left/right)
+ * - Top & bottom margins: 2.5mm (2mm–3mm range)
+ * - Page height: dynamically calculated to tightly fit the receipt on ONE continuous page
+ */
+export async function exportThermalReceiptPDF(
+  element: HTMLElement,
+  options: ThermalReceiptPDFOptions
+): Promise<void> {
+  const {
+    fileName,
+    paperWidthMm = 58,
+    printableWidthMm = 48,
+    verticalMarginMm = 2.5,
+    scale = 4,
+  } = options;
+
+  const safePrintableWidthMm = Math.min(printableWidthMm, paperWidthMm - 4);
+  const horizontalMarginMm = Number(((paperWidthMm - safePrintableWidthMm) / 2).toFixed(2));
+
+  const canvas = await captureThermalReceiptCanvas(element, safePrintableWidthMm, scale);
+
+  // Calculate exact content height in mm preserving aspect ratio
+  const imgHeightMm = (canvas.height * safePrintableWidthMm) / canvas.width;
+  const pageHeightMm = Number((imgHeightMm + verticalMarginMm * 2).toFixed(2));
+  const orientation: 'portrait' | 'landscape' = pageHeightMm >= paperWidthMm ? 'portrait' : 'landscape';
+
+  const pdf = new jsPDF({
+    orientation,
+    unit: 'mm',
+    format: [paperWidthMm, pageHeightMm],
+    compress: true,
+  });
+
+  const imgData = canvas.toDataURL('image/png');
+  pdf.addImage(
+    imgData,
+    'PNG',
+    horizontalMarginMm,
+    verticalMarginMm,
+    safePrintableWidthMm,
+    imgHeightMm,
+    undefined,
+    'FAST'
+  );
+
+  const pdfBlob = pdf.output('blob');
+  downloadBlob(pdfBlob, fileName);
+}
+
+/**
+ * Exports a receipt HTML element as a crisp 58mm thermal-proportioned PNG image.
+ */
+export async function exportThermalReceiptImage(
+  element: HTMLElement,
+  fileName: string,
+  paperWidthMm = 58,
+  printableWidthMm = 48,
+  verticalMarginMm = 2.5,
+  scale = 4
+): Promise<void> {
+  const canvas = await captureThermalReceiptCanvas(element, printableWidthMm, scale);
+
+  const pxPerMm = canvas.width / printableWidthMm;
+  const padX = Math.round(((paperWidthMm - printableWidthMm) / 2) * pxPerMm);
+  const padY = Math.round(verticalMarginMm * pxPerMm);
+
+  const outCanvas = document.createElement('canvas');
+  outCanvas.width = canvas.width + padX * 2;
+  outCanvas.height = canvas.height + padY * 2;
+
+  const ctx = outCanvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, outCanvas.width, outCanvas.height);
+    ctx.drawImage(canvas, padX, padY);
+  }
+
+  await new Promise<void>((resolve, reject) => {
+    outCanvas.toBlob((blob) => {
+      if (!blob) {
+        reject(new Error('Failed to create receipt image blob'));
+        return;
+      }
+      downloadBlob(blob, fileName);
+      resolve();
+    }, 'image/png');
+  });
+}
+

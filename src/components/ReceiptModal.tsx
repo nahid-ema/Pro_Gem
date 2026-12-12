@@ -3,9 +3,7 @@ import { createPortal } from 'react-dom';
 import { RentRecord, Room, Language } from '../types';
 import { getTranslation } from '../data/translations';
 import { triggerPrint } from '../lib/printHelper';
-import { Logo } from './Logo';
-import html2canvas from 'html2canvas';
-import { exportElementToPDF } from '../lib/pdfHelper';
+import { exportThermalReceiptPDF, exportThermalReceiptImage } from '../lib/pdfHelper';
 
 interface ReceiptModalProps {
   rentRecord: RentRecord | null;
@@ -15,6 +13,8 @@ interface ReceiptModalProps {
   onClose: () => void;
   showToast?: (msg: string, type?: 'success' | 'error' | 'info') => void;
 }
+
+const THERMAL_PAGE_STYLE_ID = 'thermal-receipt-page-style';
 
 export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   rentRecord,
@@ -27,16 +27,35 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   const [copied, setCopied] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
 
-  // Add print isolation hook & Escape key dismiss
+  // Add print isolation hook, inject 58mm thermal @page dimensions, & Escape key dismiss
   useEffect(() => {
     if (!rentRecord) return;
     document.body.classList.add('receipt-modal-active');
+
+    let styleEl = document.getElementById(THERMAL_PAGE_STYLE_ID) as HTMLStyleElement | null;
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = THERMAL_PAGE_STYLE_ID;
+      styleEl.media = 'print';
+      styleEl.textContent = `
+        @page {
+          size: 58mm auto;
+          margin: 2mm;
+        }
+      `;
+      document.head.appendChild(styleEl);
+    }
+
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => {
       document.body.classList.remove('receipt-modal-active');
+      const existingStyle = document.getElementById(THERMAL_PAGE_STYLE_ID);
+      if (existingStyle && existingStyle.parentNode) {
+        existingStyle.parentNode.removeChild(existingStyle);
+      }
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [rentRecord, onClose]);
@@ -77,7 +96,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
       const rRoom = (r.room || '').trim().toLowerCase();
       const rTenant = (r.tenant || '').trim().toLowerCase();
       if (rRoom !== roomKey && rTenant !== tenantKey) return false;
-      
+
       if (r.date && recordDate) {
         if (r.date < recordDate) return true;
         if (r.date === recordDate) {
@@ -98,7 +117,8 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   const totalPayable = currentMonthRent + previousDue;
   const calculatedDue = totalPayable - rentRecord.paid;
   const effectiveDue = rentRecord.previousDue !== undefined ? rentRecord.due : calculatedDue;
-  const totalBillPackage = totalPayable;
+
+  const receiptCode = `#NK-${rentRecord.id.substring(0, 8).toUpperCase()}`;
 
   const handlePrintReceipt = () => {
     triggerPrint(language, rentRecord.id, showToast);
@@ -109,16 +129,14 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
     if (!el) return;
     try {
       setIsExporting(true);
-      const canvas = await html2canvas(el, {
-        scale: 2.5,
-        useCORS: true,
-        backgroundColor: '#ffffff',
-        logging: false,
-      });
-      const link = document.createElement('a');
-      link.download = `nahid-kutir-receipt-NK-${rentRecord.id.substring(0, 8).toUpperCase()}.png`;
-      link.href = canvas.toDataURL('image/png');
-      link.click();
+      await exportThermalReceiptImage(
+        el,
+        `nahid-kutir-receipt-NK-${rentRecord.id.substring(0, 8).toUpperCase()}.png`,
+        58,
+        48,
+        2.5,
+        4
+      );
       showToast?.(
         language === 'bn' ? '✓ রসিদের ছবি ডাউনলোড সম্পন্ন হয়েছে!' : '✓ Receipt image downloaded successfully!'
       );
@@ -135,15 +153,17 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
     if (!el) return;
     try {
       setIsExporting(true);
-      await exportElementToPDF(el, {
+      await exportThermalReceiptPDF(el, {
         fileName: `nahid-kutir-receipt-NK-${rentRecord.id.substring(0, 8).toUpperCase()}.pdf`,
-        format: 'a5',
-        orientation: 'portrait',
-        marginMm: 6,
-        scale: 2.5,
+        paperWidthMm: 58,
+        printableWidthMm: 48,
+        verticalMarginMm: 2.5,
+        scale: 4,
       });
       showToast?.(
-        language === 'bn' ? '✓ রসিদের PDF ফাইল ডাউনলোড হয়েছে!' : '✓ Receipt PDF downloaded successfully!'
+        language === 'bn'
+          ? '✓ ৫৮মিমি থার্মাল PDF রসিদ ডাউনলোড হয়েছে!'
+          : '✓ 58mm thermal PDF receipt downloaded!'
       );
     } catch (err) {
       console.error('Download PDF error:', err);
@@ -156,7 +176,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   const getWhatsAppShareUrl = () => {
     const cleanPhone = rentRecord.phone.replace(/[^0-9]/g, '');
     const phoneWithCode = cleanPhone.startsWith('88') ? cleanPhone : `88${cleanPhone}`;
-    
+
     let breakdownText = '';
     if (hasBillBreakdown) {
       breakdownText = language === 'bn'
@@ -178,9 +198,9 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
           : (language === 'bn' ? `অবশিষ্ট বকেয়া: ৳${effectiveDue.toLocaleString()}` : `Remaining Due: ৳${effectiveDue.toLocaleString()}`));
 
     const message = language === 'bn'
-      ? `*নাহিদ কুটির — ভাড়া পরিশোধের রসিদ*\n\nরসিদ নং: #NK-${rentRecord.id.substring(0, 8).toUpperCase()}\nতারিখ: ${rentRecord.date}\nভাড়াটিয়া: ${rentRecord.tenant}\nরুম: ${rentRecord.room}${breakdownText}${prevDueText}\n\n------------------------------\nমোট পাওনা: ৳${totalPayable.toLocaleString()}\nজমা দেওয়া হয়েছে: ৳${rentRecord.paid.toLocaleString()}\n${dueStatusText}\n\nনাহিদ কুটিরে থাকার জন্য ধন্যবাদ!`
-      : `*Nahid Kutir — Rent Payment Receipt*\n\nReceipt No: #NK-${rentRecord.id.substring(0, 8).toUpperCase()}\nDate: ${rentRecord.date}\nTenant: ${rentRecord.tenant}\nRoom: ${rentRecord.room}${breakdownText}${prevDueText}\n\n------------------------------\nTotal Payable: ৳${totalPayable.toLocaleString()}\nPaid Amount: ৳${rentRecord.paid.toLocaleString()}\n${dueStatusText}\n\nThank you for staying at Nahid Kutir!`;
-    
+      ? `*নাহিদ কুটির — ভাড়া পরিশোধের রসিদ*\n\nরসিদ নং: ${receiptCode}\nতারিখ: ${rentRecord.date}\nভাড়াটিয়া: ${rentRecord.tenant}\nরুম: ${rentRecord.room}${breakdownText}${prevDueText}\n\n------------------------------\nমোট পাওনা: ৳${totalPayable.toLocaleString()}\nজমা দেওয়া হয়েছে: ৳${rentRecord.paid.toLocaleString()}\n${dueStatusText}\n\nনাহিদ কুটিরে থাকার জন্য ধন্যবাদ!`
+      : `*Nahid Kutir — Rent Payment Receipt*\n\nReceipt No: ${receiptCode}\nDate: ${rentRecord.date}\nTenant: ${rentRecord.tenant}\nRoom: ${rentRecord.room}${breakdownText}${prevDueText}\n\n------------------------------\nTotal Payable: ৳${totalPayable.toLocaleString()}\nPaid Amount: ৳${rentRecord.paid.toLocaleString()}\n${dueStatusText}\n\nThank you for staying at Nahid Kutir!`;
+
     return `https://wa.me/${phoneWithCode}?text=${encodeURIComponent(message)}`;
   };
 
@@ -203,9 +223,9 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
           : (language === 'bn' ? `বকেয়া: ৳${effectiveDue.toLocaleString()}` : `Due: ৳${effectiveDue.toLocaleString()}`));
 
     const summary = language === 'bn'
-      ? `নাহিদ কুটির রসিদ (#NK-${rentRecord.id.substring(0, 8).toUpperCase()})\nতারিখ: ${rentRecord.date}\nভাড়াটিয়া: ${rentRecord.tenant} (রুম ${rentRecord.room})${breakdownText}${prevDueSummary}\nমোট প্রদেয়: ৳${totalPayable.toLocaleString()} | জমা: ৳${rentRecord.paid.toLocaleString()} | ${copyDueText}`
-      : `Nahid Kutir Receipt (#NK-${rentRecord.id.substring(0, 8).toUpperCase()})\nDate: ${rentRecord.date}\nTenant: ${rentRecord.tenant} (Room ${rentRecord.room})${breakdownText}${prevDueSummary}\nTotal: ৳${totalPayable.toLocaleString()} | Paid: ৳${rentRecord.paid.toLocaleString()} | ${copyDueText}`;
-    
+      ? `নাহিদ কুটির রসিদ (${receiptCode})\nতারিখ: ${rentRecord.date}\nভাড়াটিয়া: ${rentRecord.tenant} (রুম ${rentRecord.room})${breakdownText}${prevDueSummary}\nমোট প্রদেয়: ৳${totalPayable.toLocaleString()} | জমা: ৳${rentRecord.paid.toLocaleString()} | ${copyDueText}`
+      : `Nahid Kutir Receipt (${receiptCode})\nDate: ${rentRecord.date}\nTenant: ${rentRecord.tenant} (Room ${rentRecord.room})${breakdownText}${prevDueSummary}\nTotal: ৳${totalPayable.toLocaleString()} | Paid: ৳${rentRecord.paid.toLocaleString()} | ${copyDueText}`;
+
     navigator.clipboard.writeText(summary);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
@@ -214,15 +234,50 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   const isFullyPaid = effectiveDue <= 0;
   const isPartiallyPaid = rentRecord.paid > 0 && effectiveDue > 0;
 
+  const statusText = isFullyPaid
+    ? (language === 'bn' ? 'সম্পূর্ণ পরিশোধিত (PAID)' : 'PAID IN FULL')
+    : isPartiallyPaid
+      ? (language === 'bn'
+          ? `আংশিক জমা (বকেয়া ৳${effectiveDue.toLocaleString()})`
+          : `PARTIAL (Due ৳${effectiveDue.toLocaleString()})`)
+      : (language === 'bn' ? 'অপরিশোধিত (UNPAID)' : 'UNPAID');
+
+  const avoidBreakStyle: React.CSSProperties = {
+    pageBreakInside: 'avoid',
+    breakInside: 'avoid',
+  };
+
+  const dashedDividerStyle: React.CSSProperties = {
+    borderTop: '1px dashed #000000',
+    margin: '5px 0',
+    width: '100%',
+  };
+
+  const solidDividerStyle: React.CSSProperties = {
+    borderTop: '1.5px solid #000000',
+    margin: '5px 0',
+    width: '100%',
+  };
+
   return createPortal(
-    <div id="receiptModalOverlay" className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/65 backdrop-blur-xs animate-fadeIn overflow-y-auto">
-      <div id="receiptModalCard" className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full p-4 sm:p-6 shadow-2xl relative overflow-hidden my-auto">
-        
+    <div
+      id="receiptModalOverlay"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/65 backdrop-blur-xs animate-fadeIn overflow-y-auto"
+    >
+      <div
+        id="receiptModalCard"
+        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-4 sm:p-5 shadow-2xl relative overflow-hidden my-auto"
+      >
         {/* Modal Controls Bar (Screen Only - Hidden in Print) */}
-        <div className="flex items-center justify-between pb-3.5 mb-3 border-b border-slate-100 dark:border-slate-800 no-print gap-2 flex-wrap">
-          <h3 className="text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider">
-            {t.receiptTitle}
-          </h3>
+        <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-100 dark:border-slate-800 no-print gap-2 flex-wrap">
+          <div>
+            <h3 className="text-xs font-bold text-slate-800 dark:text-slate-100 uppercase tracking-wider">
+              {t.receiptTitle}
+            </h3>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              {language === 'bn' ? '৫৮মিমি থার্মাল প্রিন্টার ফরম্যাট' : '58mm Thermal Printer Format'}
+            </p>
+          </div>
 
           <div className="flex items-center gap-1.5 flex-wrap">
             {/* Download Image Button */}
@@ -236,12 +291,12 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               <span className="hidden sm:inline">{t.downloadImgBtn || 'ছবি'}</span>
             </button>
 
-            {/* Download PDF Button */}
+            {/* Download 58mm PDF Button */}
             <button
               onClick={handleDownloadPDF}
               disabled={isExporting}
               className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
-              title={language === 'bn' ? 'PDF রসিদ সংরক্ষণ করুন' : 'Save PDF Receipt'}
+              title={language === 'bn' ? '৫৮মিমি PDF রসিদ সংরক্ষণ করুন' : 'Save 58mm PDF Receipt'}
             >
               <i className="fi fi-sr-file-pdf text-xs text-rose-600 dark:text-rose-400" />
               <span className="hidden sm:inline">{t.downloadPdfBtn || 'PDF'}</span>
@@ -288,245 +343,334 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
           </div>
         </div>
 
-        {/* PRINTABLE RECEIPT CONTENT CONTAINER */}
+        {/* Thermal Paper Preview Backdrop (Screen Only Visual Frame) */}
         <div
-          className="py-4 sm:py-5 px-3.5 sm:px-5 space-y-4 text-slate-900 bg-white rounded-xl border border-slate-200 shadow-none h-auto min-h-fit"
-          id="receiptContent"
-          style={{ colorScheme: 'light' }}
+          id="receiptPreviewBackdrop"
+          className="bg-slate-100 dark:bg-slate-800/70 rounded-xl p-3 sm:p-4 flex justify-center overflow-x-auto"
         >
-          
-          {/* 1. Header & Brand Title */}
-          <div className="text-center border-b pb-3 border-slate-200 relative">
-            <div className="mb-1.5 flex justify-center">
-              <Logo className="w-12 h-12" />
-            </div>
-            <h2 className="text-base sm:text-lg font-black text-slate-900">
-              {t.receiptHeader}
-            </h2>
-            <p className="text-xs text-slate-500 font-medium">
-              {t.receiptAddress}
-            </p>
-            <div className="mt-1.5 inline-block px-3 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-700 uppercase">
-              {language === 'bn' ? 'অফিসিয়াল ভাড়া জমার রসিদ' : 'Official Rent Payment Receipt'}
-            </div>
-          </div>
+          {/* Simulated 58mm Paper Roll Strip (58mm width with 5mm left/right padding -> 48mm printable width) */}
+          <div
+            id="receiptPaperFrame"
+            className="bg-white shadow-md border border-slate-300 shrink-0"
+            style={{
+              width: '58mm',
+              padding: '2.5mm 5mm',
+              boxSizing: 'border-box',
+              colorScheme: 'light',
+            }}
+          >
+            {/* PRINTABLE 48mm SINGLE-COLUMN THERMAL RECEIPT CONTENT */}
+            <div
+              id="receiptContent"
+              style={{
+                width: '48mm',
+                maxWidth: '48mm',
+                boxSizing: 'border-box',
+                backgroundColor: '#ffffff',
+                color: '#000000',
+                fontFamily: '"Noto Sans Bengali", "Google Sans", system-ui, -apple-system, sans-serif',
+                fontSize: '10.5px',
+                lineHeight: 1.35,
+                colorScheme: 'light',
+                margin: 0,
+                padding: 0,
+                pageBreakInside: 'avoid',
+                breakInside: 'avoid',
+              }}
+            >
+              {/* 1. Property Header & Address */}
+              <div style={{ textAlign: 'center', ...avoidBreakStyle }}>
+                <div
+                  style={{
+                    fontSize: '15px',
+                    fontWeight: 800,
+                    color: '#000000',
+                    lineHeight: 1.2,
+                    letterSpacing: '-0.01em',
+                  }}
+                >
+                  {t.receiptHeader}
+                </div>
+                <div
+                  style={{
+                    fontSize: '9px',
+                    fontWeight: 500,
+                    color: '#000000',
+                    marginTop: '2px',
+                    lineHeight: 1.3,
+                  }}
+                >
+                  {t.receiptAddress}
+                </div>
+                <div
+                  style={{
+                    marginTop: '5px',
+                    padding: '2px 4px',
+                    borderTop: '1px solid #000000',
+                    borderBottom: '1px solid #000000',
+                    fontSize: '9.5px',
+                    fontWeight: 700,
+                    color: '#000000',
+                    letterSpacing: '0.02em',
+                  }}
+                >
+                  {language === 'bn' ? 'অফিসিয়াল ভাড়া জমার রসিদ' : 'OFFICIAL RENT RECEIPT'}
+                </div>
+              </div>
 
-          {/* 2. Key Receipt Identifiers & Status Stamp */}
-          <div className="grid grid-cols-2 gap-3 bg-slate-50 p-3 sm:p-3.5 rounded-xl border border-slate-200/80 text-xs">
-            <div>
-              <span className="text-slate-400 font-bold block uppercase text-[10px]">
-                {t.receiptDate}
-              </span>
-              <span className="font-bold font-mono tabular-nums text-sm text-slate-900">{rentRecord.date}</span>
-            </div>
-            
-            <div className="text-right">
-              <span className="text-slate-400 font-bold block uppercase text-[10px]">
-                {t.receiptNo}
-              </span>
-              <span className="font-mono tabular-nums font-bold text-sm text-indigo-600">
-                #NK-{rentRecord.id.substring(0, 8).toUpperCase()}
-              </span>
-            </div>
-          </div>
+              {/* 2. Receipt Identifiers (Single-Column Vertical Key-Value Rows) */}
+              <div style={{ marginTop: '5px', fontSize: '9.5px', color: '#000000', ...avoidBreakStyle }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '4px', marginBottom: '2px', ...avoidBreakStyle }}>
+                  <span style={{ fontWeight: 600 }}>{t.receiptNo}:</span>
+                  <span style={{ fontWeight: 700, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                    {receiptCode}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '4px', marginBottom: '2px', ...avoidBreakStyle }}>
+                  <span style={{ fontWeight: 600 }}>{t.receiptDate}:</span>
+                  <span style={{ fontWeight: 700, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                    {rentRecord.date}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '4px', ...avoidBreakStyle }}>
+                  <span style={{ fontWeight: 600 }}>{t.roomAssigned}:</span>
+                  <span style={{ fontWeight: 800, textAlign: 'right' }}>
+                    {t.roomText} {rentRecord.room}
+                  </span>
+                </div>
+              </div>
 
-          {/* 3. Tenant & Room Details Grid */}
-          <div className="grid grid-cols-2 gap-3 text-xs bg-slate-50/70 p-3 rounded-xl border border-slate-200/70">
-            <div>
-              <span className="text-slate-400 text-[11px] block font-semibold">{t.receivedFrom}</span>
-              <span className="font-black text-sm text-slate-900 block mt-0.5">{rentRecord.tenant}</span>
-              {rentRecord.phone && (
-                <span className="text-[11px] font-mono tabular-nums text-slate-500 block">{rentRecord.phone}</span>
-              )}
-            </div>
+              <div style={dashedDividerStyle} />
 
-            <div className="text-right">
-              <span className="text-slate-400 text-[11px] block font-semibold">{t.roomAssigned}</span>
-              <span className="font-black text-sm text-indigo-600 block mt-0.5">{t.roomText} {rentRecord.room}</span>
-            </div>
-          </div>
+              {/* 3. Tenant Name & Mobile Number */}
+              <div style={{ fontSize: '9.5px', color: '#000000', ...avoidBreakStyle }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '4px', marginBottom: rentRecord.phone ? '2px' : 0, ...avoidBreakStyle }}>
+                  <span style={{ fontWeight: 600, flexShrink: 0 }}>{language === 'bn' ? 'ভাড়াটিয়া:' : 'Tenant:'}</span>
+                  <span style={{ fontWeight: 800, textAlign: 'right', wordBreak: 'break-word' }}>
+                    {rentRecord.tenant}
+                  </span>
+                </div>
+                {rentRecord.phone && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '4px', ...avoidBreakStyle }}>
+                    <span style={{ fontWeight: 600, flexShrink: 0 }}>{language === 'bn' ? 'মোবাইল:' : 'Mobile:'}</span>
+                    <span style={{ fontWeight: 700, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                      {rentRecord.phone}
+                    </span>
+                  </div>
+                )}
+              </div>
 
-          {/* 4. Itemized Payment Breakdown Table */}
-          <div className="rounded-xl border border-slate-200 overflow-hidden shadow-none bg-white">
-            <div className="bg-slate-100 px-3 py-2 border-b border-slate-200 flex items-center justify-between text-[11px] font-bold text-slate-700">
-              <span className="flex items-center gap-1.5">
-                <i className="fi fi-sr-document text-xs text-indigo-600" />
-                {language === 'bn' ? 'বিলের বিস্তারিত বিবরণ' : 'Itemized Bill Breakdown'}
-              </span>
-              <span>{language === 'bn' ? 'টাকা (TK)' : 'Amount (TK)'}</span>
-            </div>
+              <div style={solidDividerStyle} />
 
-            <table className="w-full text-xs text-left border-collapse bg-white">
-              <tbody className="divide-y divide-slate-100">
-                {/* 1. House Rent Line */}
-                <tr>
-                  <td className="p-2.5 font-medium text-slate-700">
-                    {language === 'bn' ? '১. মূল ঘর ভাড়া (House Rent)' : '1. House Rent'}
-                  </td>
-                  <td className="p-2.5 text-right font-bold text-slate-900 font-mono">
+              {/* 4. Itemized Charges Header */}
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  fontSize: '9.5px',
+                  fontWeight: 800,
+                  color: '#000000',
+                  paddingBottom: '3px',
+                  borderBottom: '1px solid #000000',
+                  ...avoidBreakStyle,
+                }}
+              >
+                <span>{language === 'bn' ? 'বিলের বিবরণ' : 'Description'}</span>
+                <span>{language === 'bn' ? 'টাকা' : 'Amount'}</span>
+              </div>
+
+              {/* Itemized Charges Rows */}
+              <div style={{ paddingTop: '3px', fontSize: '9.5px', color: '#000000', ...avoidBreakStyle }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '4px', padding: '1.5px 0', ...avoidBreakStyle }}>
+                  <span style={{ fontWeight: 500 }}>
+                    {language === 'bn' ? '১. মূল ঘর ভাড়া' : '1. House Rent'}
+                  </span>
+                  <span style={{ fontWeight: 700, textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                     {formatCurrency(houseRent)}
-                  </td>
-                </tr>
+                  </span>
+                </div>
 
-                {/* 2. Gas Bill Line */}
                 {gasBill > 0 && (
-                  <tr>
-                    <td className="p-2.5 font-medium text-slate-700">
-                      {language === 'bn' ? '২. গ্যাস বিল (Gas Bill)' : '2. Gas Bill'}
-                    </td>
-                    <td className="p-2.5 text-right font-bold text-slate-900 font-mono">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '4px', padding: '1.5px 0', ...avoidBreakStyle }}>
+                    <span style={{ fontWeight: 500 }}>
+                      {language === 'bn' ? '২. গ্যাস বিল' : '2. Gas Bill'}
+                    </span>
+                    <span style={{ fontWeight: 700, textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                       {formatCurrency(gasBill)}
-                    </td>
-                  </tr>
+                    </span>
+                  </div>
                 )}
 
-                {/* 3. Water Bill Line */}
                 {waterBill > 0 && (
-                  <tr>
-                    <td className="p-2.5 font-medium text-slate-700">
-                      {language === 'bn' ? '৩. পানির বিল (Water Bill)' : '3. Water Bill'}
-                    </td>
-                    <td className="p-2.5 text-right font-bold text-slate-900 font-mono">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '4px', padding: '1.5px 0', ...avoidBreakStyle }}>
+                    <span style={{ fontWeight: 500 }}>
+                      {language === 'bn' ? '৩. পানির বিল' : '3. Water Bill'}
+                    </span>
+                    <span style={{ fontWeight: 700, textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                       {formatCurrency(waterBill)}
-                    </td>
-                  </tr>
+                    </span>
+                  </div>
                 )}
 
-                {/* 4. Waste Bill Line */}
                 {wasteBill > 0 && (
-                  <tr>
-                    <td className="p-2.5 font-medium text-slate-700">
-                      {language === 'bn' ? '৪. ময়লার বিল (Waste Bill)' : '4. Waste Bill'}
-                    </td>
-                    <td className="p-2.5 text-right font-bold text-slate-900 font-mono">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '4px', padding: '1.5px 0', ...avoidBreakStyle }}>
+                    <span style={{ fontWeight: 500 }}>
+                      {language === 'bn' ? '৪. ময়লার বিল' : '4. Waste Bill'}
+                    </span>
+                    <span style={{ fontWeight: 700, textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                       {formatCurrency(wasteBill)}
-                    </td>
-                  </tr>
+                    </span>
+                  </div>
                 )}
 
-                {/* Previous Due or Advance Row */}
                 {previousDue > 0 && (
-                  <tr className="bg-amber-50/80 text-amber-950 border-t border-amber-200">
-                    <td className="p-2.5 font-bold flex items-center gap-1.5 text-amber-900">
-                      <i className="fi fi-sr-time-past text-sm text-amber-600 shrink-0" />
-                      <span>{language === 'bn' ? 'পূর্বের বকেয়া (Previous Due)' : 'Previous Due'}</span>
-                    </td>
-                    <td className="p-2.5 text-right font-black text-rose-600 text-sm font-mono">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '4px', padding: '1.5px 0', ...avoidBreakStyle }}>
+                    <span style={{ fontWeight: 700 }}>
+                      {language === 'bn' ? 'পূর্বের বকেয়া' : 'Previous Due'}
+                    </span>
+                    <span style={{ fontWeight: 800, textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                       +{formatCurrency(previousDue)}
-                    </td>
-                  </tr>
+                    </span>
+                  </div>
                 )}
+
                 {previousDue < 0 && (
-                  <tr className="bg-emerald-50/80 text-emerald-950 border-t border-emerald-200">
-                    <td className="p-2.5 font-bold flex items-center gap-1.5 text-emerald-900">
-                      <i className="fi fi-sr-badge-percent text-sm text-emerald-600 shrink-0" />
-                      <span>{language === 'bn' ? 'পূর্বের অগ্রিম সমন্বয় (Advance Adjusted)' : 'Previous Advance Adjusted'}</span>
-                    </td>
-                    <td className="p-2.5 text-right font-black text-emerald-600 text-sm font-mono">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '4px', padding: '1.5px 0', ...avoidBreakStyle }}>
+                    <span style={{ fontWeight: 700 }}>
+                      {language === 'bn' ? 'পূর্বের অগ্রিম সমন্বয়' : 'Advance Adjusted'}
+                    </span>
+                    <span style={{ fontWeight: 800, textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                       -{formatCurrency(Math.abs(previousDue))}
-                    </td>
-                  </tr>
+                    </span>
+                  </div>
                 )}
+              </div>
 
-                {/* Total Bill Package Line */}
-                <tr className="bg-slate-100/90 font-bold border-t border-slate-200">
-                  <td className="p-2.5 text-slate-900 font-bold">
-                    {language === 'bn' ? 'সর্বমোট পাওনা (Total Payable Rent)' : 'Total Payable Rent'}
-                  </td>
-                  <td className="p-2.5 text-right font-black text-slate-900 text-sm font-mono tabular-nums">
+              <div style={dashedDividerStyle} />
+
+              {/* 5. Totals: Total Payable, Amount Paid, Due / Advance */}
+              <div style={{ fontSize: '10px', color: '#000000', ...avoidBreakStyle }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '4px', padding: '1.5px 0', ...avoidBreakStyle }}>
+                  <span style={{ fontWeight: 700 }}>
+                    {language === 'bn' ? 'সর্বমোট পাওনা' : 'Total Payable'}
+                  </span>
+                  <span style={{ fontWeight: 800, textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                     {formatCurrency(totalPayable)}
-                  </td>
-                </tr>
+                  </span>
+                </div>
 
-                {/* Paid Amount Line */}
-                <tr className="bg-emerald-50 text-emerald-900 border-t border-emerald-100">
-                  <td className="p-2.5 font-bold flex items-center gap-1.5 text-emerald-800">
-                    <i className="fi fi-sr-check-circle text-sm text-emerald-600 shrink-0" />
-                    <span>{t.paidAmountText}</span>
-                  </td>
-                  <td className="p-2.5 text-right font-black text-sm text-emerald-600 font-mono tabular-nums">
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '4px', padding: '1.5px 0', ...avoidBreakStyle }}>
+                  <span style={{ fontWeight: 700 }}>{t.paidAmountText}</span>
+                  <span style={{ fontWeight: 800, textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                     {formatCurrency(rentRecord.paid)}
-                  </td>
-                </tr>
+                  </span>
+                </div>
 
-                {/* Remaining Due Line */}
-                <tr className={effectiveDue > 0 ? "bg-rose-50 text-rose-900 border-t border-rose-100" : (effectiveDue < 0 ? "bg-emerald-50 text-emerald-900 border-t border-emerald-100" : "bg-white")}>
-                  <td className="p-2.5 font-bold text-slate-700">
-                    {effectiveDue < 0 ? (language === 'bn' ? 'অগ্রিম জমা (Advance Payment)' : 'Advance Payment') : t.remainingDueText}
-                  </td>
-                  <td className={`p-2.5 text-right font-black text-sm font-mono tabular-nums ${effectiveDue > 0 ? 'text-rose-600' : (effectiveDue < 0 ? 'text-emerald-600' : 'text-slate-500')}`}>
+                <div style={solidDividerStyle} />
+
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    gap: '4px',
+                    padding: '2px 0',
+                    fontSize: '11px',
+                    fontWeight: 900,
+                    ...avoidBreakStyle,
+                  }}
+                >
+                  <span>
+                    {effectiveDue < 0
+                      ? (language === 'bn' ? 'অগ্রিম জমা' : 'Advance')
+                      : t.remainingDueText}
+                  </span>
+                  <span style={{ textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                     {formatCurrency(Math.abs(effectiveDue))}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          {/* 5. Payment Remarks / Status Stamp Box */}
-          <div className="flex items-center justify-between text-xs bg-slate-50 p-3 rounded-xl border border-slate-200/80">
-            <div>
-              <div className="text-[10px] font-bold uppercase text-slate-400">
-                {language === 'bn' ? 'পরিশোধের অবস্থা' : 'Payment Status'}
-              </div>
-              <div className="mt-0.5 font-extrabold flex items-center gap-1.5">
-                {isFullyPaid && (
-                  <span className="text-emerald-600 flex items-center gap-1">
-                    <i className="fi fi-sr-check-circle text-sm" />
-                    {language === 'bn' ? 'সম্পূর্ণ পরিশোধিত (PAID)' : 'PAID IN FULL'}
                   </span>
-                )}
-                {isPartiallyPaid && (
-                  <span className="text-amber-600">
-                    {language === 'bn' ? `আংশিক জমা (বকেয়া ৳${effectiveDue.toLocaleString()})` : `PARTIAL PAYMENT (Due ৳${effectiveDue.toLocaleString()})`}
-                  </span>
-                )}
-                {!isFullyPaid && !isPartiallyPaid && (
-                  <span className="text-rose-600">
-                    {language === 'bn' ? 'পরিশোধ করা হয়নি (UNPAID)' : 'UNPAID'}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {rentRecord.note && (
-              <div className="text-right max-w-[180px]">
-                <div className="text-[10px] font-bold uppercase text-slate-400">
-                  {language === 'bn' ? 'নোট / মন্তব্য' : 'Note'}
-                </div>
-                <div className="text-slate-600 font-medium italic truncate">
-                  "{rentRecord.note}"
                 </div>
               </div>
-            )}
-          </div>
 
-          {/* 6. Thank You Footer Message */}
-          <p className="text-center text-xs text-slate-500 font-semibold italic pt-0.5">
-            "{t.thankYouMsg}"
-          </p>
+              <div style={dashedDividerStyle} />
 
-          {/* 7. Official Signatures Section */}
-          <div className="pt-4 sm:pt-6 flex justify-between items-end text-[11px] font-bold text-slate-600">
-            <div className="text-center border-t-2 border-slate-300 pt-1.5 w-32">
-              <i className="fi fi-sr-shield-check text-base mx-auto text-slate-400 mb-0.5 no-print" />
-              {t.signatureLandlord}
-            </div>
-            
-            {/* System Stamp Motif */}
-            <div className="text-center opacity-80 pointer-events-none">
-              <div className="w-11 h-11 rounded-sm border-2 border-dashed border-[#4F46E5] flex items-center justify-center mx-auto text-[8px] font-black text-[#4F46E5] uppercase rotate-[-12deg] p-1">
-                {language === 'bn' ? 'যাচাইকৃত' : 'VERIFIED'}
+              {/* 6. Payment Status & Optional Note */}
+              <div
+                style={{
+                  border: '1px solid #000000',
+                  padding: '3px 4px',
+                  textAlign: 'center',
+                  fontSize: '9.5px',
+                  fontWeight: 800,
+                  color: '#000000',
+                  marginTop: '3px',
+                  ...avoidBreakStyle,
+                }}
+              >
+                {language === 'bn' ? `অবস্থা: ${statusText}` : `STATUS: ${statusText}`}
+              </div>
+
+              {rentRecord.note && (
+                <div
+                  style={{
+                    marginTop: '4px',
+                    fontSize: '9px',
+                    fontWeight: 500,
+                    color: '#000000',
+                    wordBreak: 'break-word',
+                    ...avoidBreakStyle,
+                  }}
+                >
+                  <strong>{language === 'bn' ? 'নোট: ' : 'Note: '}</strong>
+                  {rentRecord.note}
+                </div>
+              )}
+
+              {/* 7. Thank-You Note */}
+              <div
+                style={{
+                  textAlign: 'center',
+                  fontSize: '9px',
+                  fontWeight: 600,
+                  color: '#000000',
+                  marginTop: '6px',
+                  lineHeight: 1.3,
+                  ...avoidBreakStyle,
+                }}
+              >
+                {t.thankYouMsg}
+              </div>
+
+              <div style={dashedDividerStyle} />
+
+              {/* 8. Verification & Auto-Generated Footer */}
+              <div style={{ textAlign: 'center', color: '#000000', ...avoidBreakStyle }}>
+                <div
+                  style={{
+                    display: 'inline-block',
+                    border: '1px dashed #000000',
+                    padding: '1px 6px',
+                    fontSize: '8.5px',
+                    fontWeight: 800,
+                    letterSpacing: '0.04em',
+                    marginBottom: '3px',
+                  }}
+                >
+                  {language === 'bn' ? '✓ যাচাইকৃত / VERIFIED' : '✓ VERIFIED RECEIPT'}
+                </div>
+                <div
+                  style={{
+                    fontSize: '8px',
+                    fontWeight: 500,
+                    lineHeight: 1.3,
+                    color: '#000000',
+                  }}
+                >
+                  {language === 'bn'
+                    ? 'কম্পিউটার থেকে স্বয়ংক্রিয়ভাবে প্রস্তুতকৃত রসিদ। কোনো স্বাক্ষরের প্রয়োজন নেই।'
+                    : 'Computer generated payment record. Valid without physical seal.'}
+                </div>
               </div>
             </div>
-
-            <div className="text-center border-t-2 border-slate-300 pt-1.5 w-32">
-              {t.signatureTenant}
-            </div>
-          </div>
-
-          {/* Computer Generated Notice */}
-          <div className="text-[9px] text-center text-slate-400 font-mono pt-1.5 border-t border-slate-200">
-            {language === 'bn' ? 'কম্পিউটার থেকে স্বয়ংক্রিয়ভাবে প্রস্তুতকৃত রসিদ। কোনো স্বাক্ষরের প্রয়োজন নেই।' : 'Computer generated payment record. Valid without physical seal.'}
           </div>
         </div>
       </div>
@@ -534,6 +678,3 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
     document.body
   );
 };
-
-
-

@@ -298,13 +298,74 @@ html {
   }
 
   #receiptContent {
-    border: 2px solid #334155 !important;
-    border-radius: 12px !important;
-    padding: 24px !important;
+    border: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
     background: #ffffff !important;
-    color: #0f172a !important;
-    max-width: 680px !important;
+    color: #000000 !important;
+    width: 48mm !important;
+    max-width: 48mm !important;
     margin: 0 auto !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    page-break-before: avoid !important;
+    page-break-after: avoid !important;
+  }
+
+  /* Strict 58mm Mini Thermal Printer Single-Page Enforcement for Receipts */
+  html:has(body.receipt-modal-active),
+  body.receipt-modal-active {
+    width: 58mm !important;
+    max-width: 58mm !important;
+    min-height: 0 !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    overflow: visible !important;
+  }
+
+  body.receipt-modal-active #receiptModalOverlay,
+  body.receipt-modal-active #receiptModalCard,
+  body.receipt-modal-active #receiptPreviewBackdrop,
+  body.receipt-modal-active #receiptPaperFrame {
+    position: static !important;
+    width: 100% !important;
+    max-width: 54mm !important;
+    min-height: 0 !important;
+    height: auto !important;
+    margin: 0 auto !important;
+    padding: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    overflow: visible !important;
+    display: block !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  body.receipt-modal-active #receiptContent,
+  body.receipt-modal-active #receiptContent * {
+    color: #000000 !important;
+    border-color: #000000 !important;
+    text-shadow: none !important;
+    box-shadow: none !important;
+    font-family: "Noto Sans Bengali", "Google Sans", system-ui, -apple-system, sans-serif !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body.receipt-modal-active #receiptContent {
+    background: #ffffff !important;
+    width: 48mm !important;
+    max-width: 48mm !important;
+    margin: 0 auto !important;
+    padding: 0 !important;
   }
 
   /* Strip UI card shadows, dark mode slate fills, rounded shapes, and background effects */
