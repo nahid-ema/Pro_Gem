@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   Language, 
   Theme, 
@@ -46,6 +46,7 @@ import { QuickActionBar } from './components/QuickActionBar';
 import { ConfirmModal, ConfirmDialogOptions } from './components/ConfirmModal';
 import { getTranslation } from './data/translations';
 import { triggerPrint } from './lib/printHelper';
+import { assignMissingReceiptNumbers, generateNextReceiptNo, normalizeReceiptNo } from './lib/receiptNumber';
 
 export default function App() {
   // Application Settings State
@@ -311,7 +312,10 @@ export default function App() {
         const data = backupSnap.data();
         if (Array.isArray(data.rooms)) setRooms(data.rooms);
         if (Array.isArray(data.tenants)) setTenants(data.tenants);
-        if (Array.isArray(data.rents)) setRents(data.rents);
+        if (Array.isArray(data.rents)) {
+          const { updatedRents } = assignMissingReceiptNumbers(data.rents);
+          setRents(updatedRents);
+        }
         if (Array.isArray(data.expenses)) setExpenses(data.expenses);
         if (Array.isArray(data.dokanDues)) setDokanDues(data.dokanDues);
         if (Array.isArray(data.shopNames)) setShopNames(data.shopNames);
@@ -741,6 +745,31 @@ export default function App() {
     }
   };
 
+  // Guarded one-time backfill to assign permanent unique receipt numbers to any existing rent records missing one
+  const backfilledReceiptIdsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!rents || rents.length === 0) return;
+
+    const { updatedRents, changedRecords } = assignMissingReceiptNumbers(rents);
+    if (changedRecords.length === 0) return;
+
+    const newlyPending = changedRecords.filter((r) => !backfilledReceiptIdsRef.current.has(r.id));
+    if (newlyPending.length === 0) return;
+
+    newlyPending.forEach((r) => backfilledReceiptIdsRef.current.add(r.id));
+    setRents(updatedRents);
+
+    if (db && isFirebaseInitialized) {
+      Promise.all(
+        newlyPending.map((rec) =>
+          setDoc(doc(db, 'rents', rec.id), { receiptNo: rec.receiptNo }, { merge: true }).catch((e) => {
+            handleFirestoreError(e, OperationType.UPDATE, `rents/${rec.id}`);
+          })
+        )
+      );
+    }
+  }, [rents, db, isFirebaseInitialized]);
+
   const handleAddRent = async (rentData: Omit<RentRecord, 'id'>) => {
     const cleanData = sanitizeForFirestore(rentData);
     // Prevent duplicate entries for the same room in the same month
@@ -756,18 +785,30 @@ export default function App() {
       });
 
       if (existingRecord) {
-        await handleUpdateRent(existingRecord.id, cleanData);
+        const preservedReceiptNo =
+          normalizeReceiptNo(existingRecord.receiptNo) ||
+          normalizeReceiptNo(cleanData.receiptNo) ||
+          generateNextReceiptNo(rents, cleanData.date);
+        await handleUpdateRent(existingRecord.id, { ...cleanData, receiptNo: preservedReceiptNo });
         return;
       }
     }
 
+    const assignedReceiptNo =
+      normalizeReceiptNo(cleanData.receiptNo) || generateNextReceiptNo(rents, cleanData.date);
+
     const newRent: RentRecord = sanitizeForFirestore({
-      id: `rent-${Date.now()}`,
+      id: `rent-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`,
       createdAt: cleanData.createdAt || new Date().toISOString(),
       ...cleanData,
+      receiptNo: assignedReceiptNo,
     });
     setRents((prev) => [...prev, newRent]);
-    showToast(language === 'bn' ? 'ভাড়া আদায় এন্ট্রি সফলভাবে সংরক্ষণ করা হয়েছে!' : 'Rent collection recorded!');
+    showToast(
+      language === 'bn'
+        ? `ভাড়া আদায় সংরক্ষিত হয়েছে! (রসিদ #${assignedReceiptNo})`
+        : `Rent recorded! (Receipt #${assignedReceiptNo})`
+    );
 
     if (db && isFirebaseInitialized) {
       try {
@@ -781,12 +822,19 @@ export default function App() {
 
   const handleUpdateRent = async (id: string, rentData: Omit<RentRecord, 'id'>) => {
     const cleanData = sanitizeForFirestore(rentData);
-    setRents((prev) => prev.map((r) => (r.id === id ? { ...r, ...cleanData } : r)));
+    const existingRecord = rents.find((r) => r.id === id);
+    const preservedReceiptNo =
+      normalizeReceiptNo(cleanData.receiptNo) ||
+      normalizeReceiptNo(existingRecord?.receiptNo) ||
+      generateNextReceiptNo(rents, cleanData.date || existingRecord?.date);
+    const updatedPayload = sanitizeForFirestore({ ...cleanData, receiptNo: preservedReceiptNo });
+
+    setRents((prev) => prev.map((r) => (r.id === id ? { ...r, ...updatedPayload } : r)));
     showToast(language === 'bn' ? 'ভাড়ার এন্ট্রি আপডেট করা হয়েছে!' : 'Rent record updated!');
 
     if (db && isFirebaseInitialized) {
       try {
-        await setDoc(doc(db, 'rents', id), { ...cleanData, id }, { merge: true });
+        await setDoc(doc(db, 'rents', id), { ...updatedPayload, id }, { merge: true });
       } catch (e) {
         handleFirestoreError(e, OperationType.UPDATE, `rents/${id}`);
         showToast(language === 'bn' ? 'ফায়ারবেসে ভাড়া আপডেট করতে সমস্যা হয়েছে!' : 'Failed to update rent record in Firebase!', 'error');
@@ -815,6 +863,7 @@ export default function App() {
     const updatedRents = [...rents];
     const recordsToWrite: { id: string; data: RentRecord; merge: boolean }[] = [];
     const batchTs = Date.now();
+    const batchUsedReceiptNos = new Set<string>();
 
     newRecords.forEach((rawRec, i) => {
       const r = sanitizeForFirestore(rawRec);
@@ -834,15 +883,27 @@ export default function App() {
 
       if (existingIndex !== -1) {
         const existingRecord = updatedRents[existingIndex];
-        const updatedRecord: RentRecord = sanitizeForFirestore({ ...existingRecord, ...r });
+        const resolvedReceiptNo =
+          normalizeReceiptNo(existingRecord.receiptNo) ||
+          normalizeReceiptNo(r.receiptNo) ||
+          generateNextReceiptNo(updatedRents, r.date || existingRecord.date, batchUsedReceiptNos);
+        const updatedRecord: RentRecord = sanitizeForFirestore({
+          ...existingRecord,
+          ...r,
+          receiptNo: resolvedReceiptNo,
+        });
         updatedRents[existingIndex] = updatedRecord;
         updateCount++;
         recordsToWrite.push({ id: existingRecord.id, data: updatedRecord, merge: true });
       } else {
+        const assignedReceiptNo =
+          normalizeReceiptNo(r.receiptNo) ||
+          generateNextReceiptNo(updatedRents, r.date, batchUsedReceiptNos);
         const newRecord: RentRecord = sanitizeForFirestore({
           id: `rent-${batchTs}-${i}`,
           createdAt: r.createdAt || new Date().toISOString(),
           ...r,
+          receiptNo: assignedReceiptNo,
         });
         updatedRents.push(newRecord);
         addCount++;

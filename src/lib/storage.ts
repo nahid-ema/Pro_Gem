@@ -1,5 +1,6 @@
 import { Room, Tenant, RentRecord, Expense, ShopDue, BackupData } from '../types';
 import { initialRooms, initialTenants, initialRentRecords, initialExpenses, initialShopDues } from '../data/sampleData';
+import { assignMissingReceiptNumbers, normalizeReceiptNo } from './receiptNumber';
 
 const STORAGE_KEYS = {
   ROOMS: 'nk_rooms_v3',
@@ -42,12 +43,16 @@ export function loadInitialData() {
   const expenses = safeGetItem<Expense[]>(STORAGE_KEYS.EXPENSES, initialExpenses);
   const dokan = safeGetItem<ShopDue[]>(STORAGE_KEYS.DOKAN, initialShopDues);
 
-  const cleanedRents = (Array.isArray(rents) ? rents : initialRentRecords).map((r) => {
+  const cleanedRentsRaw = (Array.isArray(rents) ? rents : initialRentRecords).map((r) => {
     if (r.id === 'rent-1788453978494' && r.due === -100) {
       return { ...r, due: 0, previousDue: 100 };
     }
     return r;
   });
+  const { updatedRents: cleanedRents, changedRecords } = assignMissingReceiptNumbers(cleanedRentsRaw);
+  if (changedRecords.length > 0) {
+    safeSetItem(STORAGE_KEYS.RENTS, cleanedRents);
+  }
 
   const defaultShops = Array.from(
     new Set(
@@ -235,8 +240,13 @@ export function validateAndMergeBackup(
       safeIdMatch(x.id, rt.id) || (x.date === date && x.tenant.trim().toLowerCase() === tenant.toLowerCase() && x.room.trim().toLowerCase() === room.toLowerCase())
     );
 
+    const existingReceiptNo = existingIdx !== -1 ? normalizeReceiptNo(newRents[existingIdx].receiptNo) : '';
+    const incomingReceiptNo = normalizeReceiptNo(rt.receiptNo);
+    const resolvedReceiptNo = incomingReceiptNo || existingReceiptNo;
+
     const rentObj: RentRecord = {
       id: rt.id || (existingIdx !== -1 ? newRents[existingIdx].id : `rent-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`),
+      ...(resolvedReceiptNo ? { receiptNo: resolvedReceiptNo } : {}),
       date,
       tenant,
       room,
@@ -258,6 +268,7 @@ export function validateAndMergeBackup(
       addedCount++;
     }
   });
+  const { updatedRents: numberedMergedRents } = assignMissingReceiptNumbers(newRents);
 
   // 4. Merge Expenses
   const importedExpenses = Array.isArray(importedData.expenses)
@@ -356,7 +367,7 @@ export function validateAndMergeBackup(
   return {
     mergedRooms: newRooms,
     mergedTenants: newTenants,
-    mergedRents: newRents,
+    mergedRents: numberedMergedRents,
     mergedExpenses: newExpenses,
     mergedDokan: newDokan,
     mergedShopNames: Array.from(shopNameSet),

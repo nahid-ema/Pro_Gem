@@ -27,6 +27,7 @@ export interface Tenant {
 
 export interface RentRecord {
   id: string;
+  receiptNo?: string;
   date: string; // YYYY-MM-DD
   tenant: string;
   phone: string;

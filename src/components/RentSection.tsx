@@ -281,6 +281,7 @@ export const RentSection: React.FC<RentSectionProps> = ({
     const remainingDueVal = totalPayableVal - paidVal;
 
     const payload = {
+      ...(fallBackRent?.receiptNo ? { receiptNo: fallBackRent.receiptNo } : {}),
       date,
       tenant: tenantName,
       phone: dispPhone.trim(),
@@ -315,6 +316,7 @@ export const RentSection: React.FC<RentSectionProps> = ({
       if (statusFilter === 'due' && rt.due <= 0) return false;
 
       return matchesQuery(searchQuery, [
+        rt.receiptNo,
         rt.tenant,
         rt.room,
         rt.phone,
@@ -652,7 +654,12 @@ export const RentSection: React.FC<RentSectionProps> = ({
                     className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
                   >
                     <td className="py-3 px-4 font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                      {formatShortDate(rt.date, language)}
+                      <div>{formatShortDate(rt.date, language)}</div>
+                      {rt.receiptNo && (
+                        <div className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 mt-0.5">
+                          #{rt.receiptNo}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3 px-4">
                       <div className="font-bold text-slate-900 dark:text-white">{rt.tenant}</div>

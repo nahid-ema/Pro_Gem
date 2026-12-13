@@ -4,6 +4,7 @@ import { RentRecord, Room, Language } from '../types';
 import { getTranslation } from '../data/translations';
 import { triggerPrint } from '../lib/printHelper';
 import { exportThermalReceiptPDF, exportThermalReceiptImage } from '../lib/pdfHelper';
+import { getCanonicalReceiptNo, getDisplayReceiptNo } from '../lib/receiptNumber';
 
 interface ReceiptModalProps {
   rentRecord: RentRecord | null;
@@ -118,7 +119,8 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   const calculatedDue = totalPayable - rentRecord.paid;
   const effectiveDue = rentRecord.previousDue !== undefined ? rentRecord.due : calculatedDue;
 
-  const receiptCode = `#NK-${rentRecord.id.substring(0, 8).toUpperCase()}`;
+  const canonicalReceiptNo = getCanonicalReceiptNo(rentRecord, rents);
+  const receiptCode = getDisplayReceiptNo(rentRecord, rents);
 
   const handlePrintReceipt = () => {
     triggerPrint(language, rentRecord.id, showToast);
@@ -131,7 +133,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
       setIsExporting(true);
       await exportThermalReceiptImage(
         el,
-        `nahid-kutir-receipt-NK-${rentRecord.id.substring(0, 8).toUpperCase()}.png`,
+        `nahid-kutir-receipt-${canonicalReceiptNo}.png`,
         58,
         48,
         2.5,
@@ -154,7 +156,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
     try {
       setIsExporting(true);
       await exportThermalReceiptPDF(el, {
-        fileName: `nahid-kutir-receipt-NK-${rentRecord.id.substring(0, 8).toUpperCase()}.pdf`,
+        fileName: `nahid-kutir-receipt-${canonicalReceiptNo}.pdf`,
         paperWidthMm: 58,
         printableWidthMm: 48,
         verticalMarginMm: 2.5,

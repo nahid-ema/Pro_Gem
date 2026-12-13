@@ -170,9 +170,9 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
 
       // Rent Collection
       csvContent += 'RENT COLLECTION DETAILS\n';
-      csvContent += 'Date,Room,Tenant,Phone,Expected Rent,Paid,Due,Note\n';
+      csvContent += 'Date,Receipt No,Room,Tenant,Phone,Expected Rent,Paid,Due,Note\n';
       periodRents.forEach((r) => {
-        csvContent += `"${r.date}","${r.room}","${r.tenant}","${r.phone || ''}",${r.rent},${r.paid},${r.due},"${r.note || ''}"\n`;
+        csvContent += `"${r.date}","${r.receiptNo ? `#${r.receiptNo}` : ''}","${r.room}","${r.tenant}","${r.phone || ''}",${r.rent},${r.paid},${r.due},"${r.note || ''}"\n`;
       });
       csvContent += '\n';
 

@@ -304,8 +304,15 @@ export const TenantLedgerModal: React.FC<TenantLedgerModalProps> = ({
                     return (
                       <tr key={rec.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
                         <td className="py-2.5 px-3.5 font-mono tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                          {formatShortDate(rec.date, language)}{' '}
-                          <span className="text-slate-400">({rec.date.slice(0, 4)})</span>
+                          <div>
+                            {formatShortDate(rec.date, language)}{' '}
+                            <span className="text-slate-400">({rec.date.slice(0, 4)})</span>
+                          </div>
+                          {rec.receiptNo && (
+                            <div className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 mt-0.5">
+                              #{rec.receiptNo}
+                            </div>
+                          )}
                         </td>
                         <td className="py-2.5 px-3.5 text-right font-mono tabular-nums font-medium">
                           {formatCurrency(rec.rent)}
