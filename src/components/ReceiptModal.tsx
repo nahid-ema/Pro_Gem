@@ -370,22 +370,23 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                 color: '#000000',
                 fontFamily: '"Noto Sans Bengali", "Google Sans", system-ui, -apple-system, sans-serif',
                 fontSize: '10.5px',
-                lineHeight: 1.35,
+                lineHeight: 1.4,
                 colorScheme: 'light',
                 margin: 0,
-                padding: 0,
+                padding: '6px 0 4px 0',
                 pageBreakInside: 'avoid',
                 breakInside: 'avoid',
               }}
             >
               {/* 1. Property Header & Address */}
-              <div style={{ textAlign: 'center', ...avoidBreakStyle }}>
+              <div style={{ textAlign: 'center', paddingTop: '2px', ...avoidBreakStyle }}>
                 <div
                   style={{
                     fontSize: '15px',
                     fontWeight: 800,
                     color: '#000000',
-                    lineHeight: 1.2,
+                    lineHeight: 1.5,
+                    paddingTop: '2px',
                     letterSpacing: '-0.01em',
                   }}
                 >
@@ -396,8 +397,8 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                     fontSize: '9px',
                     fontWeight: 500,
                     color: '#000000',
-                    marginTop: '2px',
-                    lineHeight: 1.3,
+                    marginTop: '1px',
+                    lineHeight: 1.35,
                   }}
                 >
                   {t.receiptAddress}

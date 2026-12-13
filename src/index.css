@@ -365,7 +365,7 @@ html {
     width: 48mm !important;
     max-width: 48mm !important;
     margin: 0 auto !important;
-    padding: 0 !important;
+    padding: 2mm 0 1mm 0 !important;
   }
 
   /* Strip UI card shadows, dark mode slate fills, rounded shapes, and background effects */
