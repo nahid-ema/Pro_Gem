@@ -402,21 +402,9 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                 >
                   {t.receiptAddress}
                 </div>
-                <div
-                  style={{
-                    marginTop: '5px',
-                    padding: '2px 4px',
-                    borderTop: '1px solid #000000',
-                    borderBottom: '1px solid #000000',
-                    fontSize: '9.5px',
-                    fontWeight: 700,
-                    color: '#000000',
-                    letterSpacing: '0.02em',
-                  }}
-                >
-                  {language === 'bn' ? 'অফিসিয়াল ভাড়া জমার রসিদ' : 'OFFICIAL RENT RECEIPT'}
-                </div>
               </div>
+
+              <div style={solidDividerStyle} />
 
               {/* 2. Receipt Identifiers (Single-Column Vertical Key-Value Rows) */}
               <div style={{ marginTop: '5px', fontSize: '9.5px', color: '#000000', ...avoidBreakStyle }}>
@@ -593,7 +581,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
               <div style={dashedDividerStyle} />
 
-              {/* 6. Payment Status & Optional Note */}
+              {/* 6. Payment Status */}
               <div
                 style={{
                   border: '1px solid #000000',
@@ -607,37 +595,6 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                 }}
               >
                 {language === 'bn' ? `অবস্থা: ${statusText}` : `STATUS: ${statusText}`}
-              </div>
-
-              {rentRecord.note && (
-                <div
-                  style={{
-                    marginTop: '4px',
-                    fontSize: '9px',
-                    fontWeight: 500,
-                    color: '#000000',
-                    wordBreak: 'break-word',
-                    ...avoidBreakStyle,
-                  }}
-                >
-                  <strong>{language === 'bn' ? 'নোট: ' : 'Note: '}</strong>
-                  {rentRecord.note}
-                </div>
-              )}
-
-              {/* 7. Thank-You Note */}
-              <div
-                style={{
-                  textAlign: 'center',
-                  fontSize: '9px',
-                  fontWeight: 600,
-                  color: '#000000',
-                  marginTop: '6px',
-                  lineHeight: 1.3,
-                  ...avoidBreakStyle,
-                }}
-              >
-                {t.thankYouMsg}
               </div>
 
               <div style={dashedDividerStyle} />
