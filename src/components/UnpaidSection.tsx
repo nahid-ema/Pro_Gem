@@ -134,12 +134,12 @@ export const UnpaidSection: React.FC<UnpaidSectionProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-3 flex-wrap">
+        <div className="flex items-center justify-between sm:justify-end gap-2.5 sm:gap-3 flex-wrap w-full sm:w-auto">
           {/* Segmented Sort Control */}
-          <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl text-xs font-semibold">
+          <div className="grid grid-cols-3 sm:flex items-center gap-1 w-full sm:w-auto max-w-full bg-slate-100 dark:bg-slate-800 p-1 rounded-xl text-[11px] sm:text-xs font-semibold">
             <button
               onClick={() => setSortBy('dueDesc')}
-              className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+              className={`px-1.5 sm:px-2.5 py-1.5 sm:py-1 rounded-lg transition-colors cursor-pointer text-center leading-tight sm:whitespace-nowrap ${
                 sortBy === 'dueDesc'
                   ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-bold shadow-xs'
                   : 'text-slate-500 dark:text-slate-400'
@@ -149,7 +149,7 @@ export const UnpaidSection: React.FC<UnpaidSectionProps> = ({
             </button>
             <button
               onClick={() => setSortBy('ageDesc')}
-              className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+              className={`px-1.5 sm:px-2.5 py-1.5 sm:py-1 rounded-lg transition-colors cursor-pointer text-center leading-tight sm:whitespace-nowrap ${
                 sortBy === 'ageDesc'
                   ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-bold shadow-xs'
                   : 'text-slate-500 dark:text-slate-400'
@@ -159,7 +159,7 @@ export const UnpaidSection: React.FC<UnpaidSectionProps> = ({
             </button>
             <button
               onClick={() => setSortBy('roomAsc')}
-              className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+              className={`px-1.5 sm:px-2.5 py-1.5 sm:py-1 rounded-lg transition-colors cursor-pointer text-center leading-tight sm:whitespace-nowrap ${
                 sortBy === 'roomAsc'
                   ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-bold shadow-xs'
                   : 'text-slate-500 dark:text-slate-400'
