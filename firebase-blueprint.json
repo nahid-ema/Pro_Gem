@@ -84,6 +84,18 @@
         "occupation": { "type": "string" }
       },
       "required": ["id", "name", "room"]
+    },
+    "CloudBackup": {
+      "title": "Cloud Backup Snapshot",
+      "description": "Consolidated point-in-time cloud backup snapshot with record counts and timestamp",
+      "type": "object",
+      "properties": {
+        "version": { "type": "string" },
+        "ownerEmail": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "truncated": { "type": "boolean" }
+      },
+      "required": ["updatedAt"]
     }
   },
   "firestore": {
@@ -110,6 +122,10 @@
     "/tenants/{tenantId}": {
       "schema": "#/entities/Tenant",
       "description": "Tenant registry records"
+    },
+    "/cloud_backups/{backupId}": {
+      "schema": "#/entities/CloudBackup",
+      "description": "Consolidated backup snapshots for rapid restore"
     }
   }
 }

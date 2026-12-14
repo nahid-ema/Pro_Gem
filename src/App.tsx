@@ -20,7 +20,17 @@ import {
 } from './lib/storage';
 import { auth, db, isFirebaseInitialized, handleFirestoreError, OperationType, sanitizeForFirestore } from './lib/firebase';
 import { onAuthStateChanged, User, signOut } from 'firebase/auth';
-import { collection, onSnapshot, deleteDoc, doc, setDoc, getDoc } from 'firebase/firestore';
+import { collection, onSnapshot, deleteDoc, doc, setDoc, query, limit } from 'firebase/firestore';
+import {
+  COLLECTION_LIMITS,
+  commitChunkedWrites,
+  computeBackupFingerprint,
+  getShopDocId,
+  isDummyDataset,
+  restoreFromFirebaseCloud,
+  runFullCloudBackup,
+  writeCloudBackupSnapshot,
+} from './lib/cloudBackup';
 
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
@@ -64,6 +74,9 @@ export default function App() {
   );
   const [lastCloudBackupTime, setLastCloudBackupTime] = useState<string | null>(null);
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
+  const [isCloudHydrated, setIsCloudHydrated] = useState<boolean>(false);
+  const hydratedCollectionsRef = useRef<Set<string>>(new Set());
+  const lastSyncedFingerprintRef = useRef<string | null>(null);
 
   // Filters State
   const today = new Date();
@@ -202,54 +215,67 @@ export default function App() {
     }
   }, []);
 
-  // Automatic Real-Time Cloud Sync (Debounced Auto-Sync)
+  // Check if owner is authenticated or locally unlocked
+  const isOwnerAuthenticated =
+    Boolean(currentUser && currentUser.email && currentUser.email.toLowerCase() === ownerEmail.toLowerCase()) ||
+    isLocalUnlocked;
+
+  // Automatic Real-Time Cloud Backup (Hydration-Gated, Fingerprint-Deduplicated, Debounced)
   useEffect(() => {
-    if (!db || !isFirebaseInitialized || (!currentUser && !isLocalUnlocked)) return;
+    if (!db || !isFirebaseInitialized || !isOwnerAuthenticated || !isCloudHydrated) return;
+    if (isDummyDataset(rooms, tenants)) return;
 
-    setIsSyncing(true);
+    const payload = {
+      rooms,
+      tenants,
+      rents,
+      expenses,
+      dokanDues,
+      shopNames,
+      ownerEmail,
+    };
+
+    const fingerprint = computeBackupFingerprint(payload);
+    // Skip no-op write on initial hydration or when content is unchanged
+    if (lastSyncedFingerprintRef.current === null) {
+      lastSyncedFingerprintRef.current = fingerprint;
+      return;
+    }
+    if (fingerprint === lastSyncedFingerprintRef.current) {
+      return;
+    }
+
     const syncTimer = setTimeout(async () => {
+      setIsSyncing(true);
       try {
-        const isDummy = rooms.length === 2 && rooms[0]?.rentAmount === 3745 && tenants.length === 18 && tenants[0]?.name === 'খালেদা বেগম';
-        if (isDummy) {
-          setIsSyncing(false);
-          return;
-        }
+        await writeCloudBackupSnapshot(db, payload);
+        lastSyncedFingerprintRef.current = fingerprint;
 
-        const backupPayload = {
-          rooms,
-          tenants,
-          rents,
-          expenses,
-          dokanDues,
-          shopNames,
-          ownerEmail,
-          updatedAt: new Date().toISOString(),
-        };
-
-        // Automatic document backup in Firestore "cloud_backups/latest"
-        await setDoc(doc(db, 'cloud_backups', 'latest'), sanitizeForFirestore(backupPayload));
-
-        const now = new Date();
-        const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        const timeStr = new Date().toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        });
         setLastCloudBackupTime(timeStr);
       } catch (err) {
-        console.error('Auto cloud sync error:', err);
+        handleFirestoreError(err, OperationType.WRITE, 'cloud_backups/latest');
       } finally {
         setIsSyncing(false);
       }
-    }, 1200);
+    }, 2500);
 
     return () => clearTimeout(syncTimer);
-  }, [rooms, tenants, rents, expenses, dokanDues, shopNames, currentUser, isLocalUnlocked]);
+  }, [rooms, tenants, rents, expenses, dokanDues, shopNames, ownerEmail, isOwnerAuthenticated, isCloudHydrated]);
 
-  // Firebase Console Cloud Backup
+  // Firebase Console Full Cloud Backup (Atomic Chunked writeBatch + Consolidated Snapshot)
   const handleFirebaseCloudBackup = async () => {
     if (!db || !isFirebaseInitialized) {
       showToast(language === 'bn' ? 'ফায়ারবেস ক্লাউড কানেক্টেড নয়!' : 'Firebase Cloud is not initialized!', 'error');
       return;
     }
+    setIsSyncing(true);
     try {
-      const backupPayload = {
+      const payload = {
         rooms,
         tenants,
         rents,
@@ -257,95 +283,91 @@ export default function App() {
         dokanDues,
         shopNames,
         ownerEmail,
-        updatedAt: new Date().toISOString(),
       };
 
-      // Save snapshot document in Firestore "cloud_backups/latest"
-      await setDoc(doc(db, 'cloud_backups', 'latest'), sanitizeForFirestore(backupPayload));
-
-      // Also write individual items to Firestore collections for Firebase Console inspection
-      for (const r of rooms) {
-        if (r.id) await setDoc(doc(db, 'rooms', r.id), sanitizeForFirestore(r), { merge: true });
-      }
-      for (const t of tenants) {
-        if (t.id) await setDoc(doc(db, 'tenants', t.id), sanitizeForFirestore(t), { merge: true });
-      }
-      for (const rt of rents) {
-        if (rt.id) await setDoc(doc(db, 'rents', rt.id), sanitizeForFirestore(rt), { merge: true });
-      }
-      for (const e of expenses) {
-        if (e.id) await setDoc(doc(db, 'expenses', e.id), sanitizeForFirestore(e), { merge: true });
-      }
-      for (const d of dokanDues) {
-        if (d.id) await setDoc(doc(db, 'dokanBaki', d.id), sanitizeForFirestore(d), { merge: true });
-      }
-      for (const sName of shopNames) {
-        const clean = (sName || '').trim();
-        if (!clean) continue;
-        const existingDoc = shopDocs.find((s) => s.name.trim().toLowerCase() === clean.toLowerCase());
-        const shopId = existingDoc?.id || getShopDocId(clean);
-        await setDoc(doc(db, 'shops', shopId), { id: shopId, name: clean, createdAt: new Date().toISOString() }, { merge: true });
-      }
+      const result = await runFullCloudBackup(db, payload, shopDocs);
+      lastSyncedFingerprintRef.current = computeBackupFingerprint(payload);
 
       const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       setLastCloudBackupTime(timeStr);
       showToast(
-        language === 'bn' 
-          ? '✓ ফায়ারবেস কনসোল ক্লাউডে সফলভাবে ব্যাকআপ রাখা হয়েছে!' 
-          : '✓ Backup saved to Firebase Console Cloud!'
+        language === 'bn'
+          ? `✓ ফায়ারবেস ক্লাউডে ${result.totalRecords}টি রেকর্ড সফলভাবে ব্যাকআপ হয়েছে!`
+          : `✓ ${result.totalRecords} records backed up to Firebase Cloud!`
       );
     } catch (err: any) {
       handleFirestoreError(err, OperationType.WRITE, 'cloud_backups/latest');
       showToast(err?.message || 'Firebase cloud backup failed.', 'error');
+    } finally {
+      setIsSyncing(false);
     }
   };
 
-  // Firebase Console Cloud Restore
+  // Firebase Console Cloud Restore (Snapshot with Live-Collection Fallback + Atomic Collection Sync)
   const handleFirebaseCloudRestore = async () => {
     if (!db || !isFirebaseInitialized) {
       showToast(language === 'bn' ? 'ফায়ারবেস ক্লাউড কানেক্টেড নয়!' : 'Firebase Cloud is not initialized!', 'error');
       return;
     }
+    setIsSyncing(true);
     try {
-      const backupSnap = await getDoc(doc(db, 'cloud_backups', 'latest'));
-      if (backupSnap.exists()) {
-        const data = backupSnap.data();
-        if (Array.isArray(data.rooms)) setRooms(data.rooms);
-        if (Array.isArray(data.tenants)) setTenants(data.tenants);
-        if (Array.isArray(data.rents)) {
-          const { updatedRents } = assignMissingReceiptNumbers(data.rents);
-          setRents(updatedRents);
-        }
-        if (Array.isArray(data.expenses)) setExpenses(data.expenses);
-        if (Array.isArray(data.dokanDues)) setDokanDues(data.dokanDues);
-        if (Array.isArray(data.shopNames)) setShopNames(data.shopNames);
+      const restored = await restoreFromFirebaseCloud(db, ownerEmail, shopDocs);
+      if (restored) {
+        setRooms(restored.rooms);
+        setTenants(restored.tenants);
+        setRents(restored.rents);
+        setExpenses(restored.expenses);
+        setDokanDues(restored.dokanDues);
+        setShopNames(restored.shopNames);
+
+        lastSyncedFingerprintRef.current = computeBackupFingerprint({
+          rooms: restored.rooms,
+          tenants: restored.tenants,
+          rents: restored.rents,
+          expenses: restored.expenses,
+          dokanDues: restored.dokanDues,
+          shopNames: restored.shopNames,
+          ownerEmail,
+        });
+
+        const totalRestored =
+          restored.rooms.length +
+          restored.tenants.length +
+          restored.rents.length +
+          restored.expenses.length +
+          restored.dokanDues.length;
+
         showToast(
-          language === 'bn' 
-            ? '✓ ফায়ারবেস ক্লাউড থেকে ডাটা সফলভাবে রিস্টোর করা হয়েছে!' 
-            : '✓ Restored data from Firebase Console Cloud!'
+          language === 'bn'
+            ? `✓ ফায়ারবেস ক্লাউড থেকে ${totalRestored}টি রেকর্ড সফলভাবে রিস্টোর হয়েছে!`
+            : `✓ Restored ${totalRestored} records from Firebase Cloud!`
         );
       } else {
         showToast(
-          language === 'bn' 
-            ? 'ফায়ারবেস ক্লাউডে কোনো পূর্ববর্তী ব্যাকআপ ফাইল পাওয়া যায়নি!' 
-            : 'No backup found in Firebase Console Cloud.', 
+          language === 'bn'
+            ? 'ফায়ারবেস ক্লাউডে কোনো পূর্ববর্তী ব্যাকআপ ফাইল পাওয়া যায়নি!'
+            : 'No backup found in Firebase Console Cloud.',
           'info'
         );
       }
     } catch (err: any) {
+      handleFirestoreError(err, OperationType.GET, 'cloud_backups/latest');
       showToast(err?.message || 'Firebase cloud restore failed.', 'error');
+    } finally {
+      setIsSyncing(false);
     }
   };
 
-  // Auto-restore on boot if dummy data is detected
+  // Auto-restore on boot only if bundled sample/dummy dataset is detected
+  const autoRestoreAttemptedRef = useRef<boolean>(false);
   useEffect(() => {
-    if (db && isFirebaseInitialized) {
-      const isDummy = rooms.length === 2 && rooms[0]?.rentAmount === 3745 && tenants.length === 18 && tenants[0]?.name === 'খালেদা বেগম';
-      if (isDummy) {
+    if (db && isFirebaseInitialized && isOwnerAuthenticated && !autoRestoreAttemptedRef.current) {
+      if (isDummyDataset(rooms, tenants)) {
+        autoRestoreAttemptedRef.current = true;
         handleFirebaseCloudRestore();
       }
     }
-  }, [db, isFirebaseInitialized]); // Run once when DB is ready
+  }, [db, isFirebaseInitialized, isOwnerAuthenticated]);
 
   const handleLockApp = async () => {
     setIsLocalUnlocked(false);
@@ -397,105 +419,125 @@ export default function App() {
     return false;
   };
 
-  // Optional Firestore Live Sync if db is available
+  // Bounded Firestore Live Sync (gated on owner unlock/auth to conserve quota)
   useEffect(() => {
-    if (!db || !isFirebaseInitialized) return;
+    if (!db || !isFirebaseInitialized || !isOwnerAuthenticated) return;
+
+    hydratedCollectionsRef.current.clear();
+    setIsCloudHydrated(false);
+
+    const markHydrated = (name: string) => {
+      hydratedCollectionsRef.current.add(name);
+      if (hydratedCollectionsRef.current.size >= 6) {
+        setIsCloudHydrated(true);
+      }
+    };
 
     const unsubRooms = onSnapshot(
-      collection(db, 'rooms'),
+      query(collection(db, 'rooms'), limit(COLLECTION_LIMITS.rooms)),
       (snap) => {
         const items: Room[] = [];
         snap.forEach((docSnap) => items.push({ id: docSnap.id, ...docSnap.data() } as Room));
         items.sort((a, b) => (a.roomNo || '').localeCompare(b.roomNo || '', undefined, { numeric: true }));
         setRooms(items);
+        markHydrated('rooms');
       },
       (err) => {
-        handleFirestoreError(err, OperationType.GET, 'rooms');
+        handleFirestoreError(err, OperationType.LIST, 'rooms');
+        markHydrated('rooms');
       }
     );
 
     const unsubTenants = onSnapshot(
-      collection(db, 'tenants'),
+      query(collection(db, 'tenants'), limit(COLLECTION_LIMITS.tenants)),
       (snap) => {
         const items: Tenant[] = [];
         snap.forEach((docSnap) => items.push({ id: docSnap.id, ...docSnap.data() } as Tenant));
         items.sort((a, b) => (a.room || '').localeCompare(b.room || '', undefined, { numeric: true }));
         setTenants(items);
+        markHydrated('tenants');
       },
       (err) => {
-        handleFirestoreError(err, OperationType.GET, 'tenants');
+        handleFirestoreError(err, OperationType.LIST, 'tenants');
+        markHydrated('tenants');
       }
     );
 
     const unsubRents = onSnapshot(
-      collection(db, 'rents'),
+      query(collection(db, 'rents'), limit(COLLECTION_LIMITS.rents)),
       (snap) => {
         const items: RentRecord[] = [];
         snap.forEach((docSnap) => items.push({ id: docSnap.id, ...docSnap.data() } as RentRecord));
         items.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
         setRents(items);
+        markHydrated('rents');
       },
       (err) => {
-        handleFirestoreError(err, OperationType.GET, 'rents');
+        handleFirestoreError(err, OperationType.LIST, 'rents');
+        markHydrated('rents');
       }
     );
 
     const unsubExp = onSnapshot(
-      collection(db, 'expenses'),
+      query(collection(db, 'expenses'), limit(COLLECTION_LIMITS.expenses)),
       (snap) => {
         const items: Expense[] = [];
         snap.forEach((docSnap) => items.push({ id: docSnap.id, ...docSnap.data() } as Expense));
         items.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
         setExpenses(items);
+        markHydrated('expenses');
       },
       (err) => {
-        handleFirestoreError(err, OperationType.GET, 'expenses');
+        handleFirestoreError(err, OperationType.LIST, 'expenses');
+        markHydrated('expenses');
       }
     );
 
     const unsubDok = onSnapshot(
-      collection(db, 'dokanBaki'),
+      query(collection(db, 'dokanBaki'), limit(COLLECTION_LIMITS.dokanBaki)),
       (snap) => {
         const items: ShopDue[] = [];
         snap.forEach((docSnap) => items.push({ id: docSnap.id, ...docSnap.data() } as ShopDue));
         items.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
         setDokanDues(items);
+        markHydrated('dokanBaki');
       },
       (err) => {
-        handleFirestoreError(err, OperationType.GET, 'dokanBaki');
+        handleFirestoreError(err, OperationType.LIST, 'dokanBaki');
+        markHydrated('dokanBaki');
       }
     );
 
     const unsubShops = onSnapshot(
-      collection(db, 'shops'),
+      query(collection(db, 'shops'), limit(COLLECTION_LIMITS.shops)),
       (snap) => {
         const docs: { id: string; name: string }[] = [];
-        const hasCleanedDefault = safeGetItem<boolean>('nk_saiful_firestore_cleaned_v1', false);
-
         snap.forEach((docSnap) => {
           const data = docSnap.data();
           if (data && typeof data.name === 'string' && data.name.trim()) {
             const cleanName = data.name.trim();
-            if (!hasCleanedDefault && cleanName === 'সাইফুল দোকান') {
-              deleteDoc(doc(db, 'shops', docSnap.id)).catch(() => {});
-              return;
-            }
+            if (cleanName === 'সাইফুল দোকান') return;
             docs.push({ id: docSnap.id, name: cleanName });
           }
         });
 
-        if (!hasCleanedDefault) {
-          safeSetItem('nk_saiful_firestore_cleaned_v1', true);
-        }
-
         setShopDocs(docs);
         if (docs.length > 0) {
           const remoteNames = docs.map((d) => d.name);
-          setShopNames((prev) => Array.from(new Set([...prev, ...remoteNames])));
+          setShopNames((prev) =>
+            Array.from(
+              new Set([
+                ...remoteNames,
+                ...prev.filter((s) => s.trim() && s.trim() !== 'সাইফুল দোকান'),
+              ])
+            )
+          );
         }
+        markHydrated('shops');
       },
       (err) => {
-        handleFirestoreError(err, OperationType.GET, 'shops');
+        handleFirestoreError(err, OperationType.LIST, 'shops');
+        markHydrated('shops');
       }
     );
 
@@ -507,7 +549,7 @@ export default function App() {
       unsubDok();
       unsubShops();
     };
-  }, []);
+  }, [isOwnerAuthenticated]);
 
   // Dynamically calculate available years from records
   const availableYears = useMemo(() => {
@@ -760,13 +802,17 @@ export default function App() {
     setRents(updatedRents);
 
     if (db && isFirebaseInitialized) {
-      Promise.all(
-        newlyPending.map((rec) =>
-          setDoc(doc(db, 'rents', rec.id), { receiptNo: rec.receiptNo }, { merge: true }).catch((e) => {
-            handleFirestoreError(e, OperationType.UPDATE, `rents/${rec.id}`);
-          })
-        )
-      );
+      commitChunkedWrites(
+        db,
+        newlyPending.map((rec) => ({
+          collectionName: 'rents',
+          id: rec.id,
+          data: { receiptNo: rec.receiptNo },
+          merge: true,
+        }))
+      ).catch((e) => {
+        handleFirestoreError(e, OperationType.UPDATE, 'rents/receiptNo-backfill');
+      });
     }
   }, [rents, db, isFirebaseInitialized]);
 
@@ -922,12 +968,14 @@ export default function App() {
 
     if (db && isFirebaseInitialized && recordsToWrite.length > 0) {
       try {
-        await Promise.all(
-          recordsToWrite.map((item) =>
-            item.merge
-              ? setDoc(doc(db, 'rents', item.id), item.data, { merge: true })
-              : setDoc(doc(db, 'rents', item.id), item.data)
-          )
+        await commitChunkedWrites(
+          db,
+          recordsToWrite.map((item) => ({
+            collectionName: 'rents',
+            id: item.id,
+            data: item.data as unknown as Record<string, unknown>,
+            merge: item.merge,
+          }))
         );
       } catch (e) {
         handleFirestoreError(e, OperationType.WRITE, 'rents/batch');
@@ -980,17 +1028,8 @@ export default function App() {
     }
   };
 
-  const getShopDocId = (name: string) => {
-    const clean = name.trim().toLowerCase();
-    let hash = 5381;
-    for (let i = 0; i < clean.length; i++) {
-      hash = ((hash << 5) + hash) ^ clean.charCodeAt(i);
-    }
-    return `shop-${(hash >>> 0).toString(36)}`;
-  };
-
   const handleAddDokanDue = async (dueData: Omit<ShopDue, 'id'>) => {
-    const newDue: ShopDue = { id: `dok-${Date.now()}`, ...dueData };
+    const newDue: ShopDue = sanitizeForFirestore({ id: `dok-${Date.now()}`, ...dueData });
     setDokanDues((prev) => [...prev, newDue]);
     showToast(language === 'bn' ? 'দোকান বাকি যোগ করা হয়েছে!' : 'Shop credit logged!');
 
@@ -1008,12 +1047,13 @@ export default function App() {
   };
 
   const handleUpdateDokanDue = async (id: string, dueData: Omit<ShopDue, 'id'>) => {
-    setDokanDues((prev) => prev.map((d) => (d.id === id ? { ...d, ...dueData } : d)));
+    const cleanData = sanitizeForFirestore(dueData);
+    setDokanDues((prev) => prev.map((d) => (d.id === id ? { ...d, ...cleanData } : d)));
     showToast(language === 'bn' ? 'দোকান বাকি আপডেট করা হয়েছে!' : 'Shop credit updated!');
 
     if (db && isFirebaseInitialized) {
       try {
-        await setDoc(doc(db, 'dokanBaki', id), { ...dueData, id }, { merge: true });
+        await setDoc(doc(db, 'dokanBaki', id), { ...cleanData, id }, { merge: true });
       } catch (e) {
         handleFirestoreError(e, OperationType.UPDATE, `dokanBaki/${id}`);
         showToast(
@@ -1181,6 +1221,30 @@ export default function App() {
             : `Restore complete! ${totalMerged} items processed (${addedCount} added, ${updatedCount} updated).`,
           'success'
         );
+
+        // Persist imported JSON records atomically to Firebase Console collections + snapshot
+        if (db && isFirebaseInitialized) {
+          const mergedPayload = {
+            rooms: mergedRooms,
+            tenants: mergedTenants,
+            rents: mergedRents,
+            expenses: mergedExpenses,
+            dokanDues: mergedDokan,
+            shopNames: mergedShopNames,
+            ownerEmail,
+          };
+          setIsSyncing(true);
+          runFullCloudBackup(db, mergedPayload, shopDocs)
+            .then(() => {
+              lastSyncedFingerprintRef.current = computeBackupFingerprint(mergedPayload);
+              const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+              setLastCloudBackupTime(timeStr);
+            })
+            .catch((cloudErr) => {
+              handleFirestoreError(cloudErr, OperationType.WRITE, 'cloud_backups/latest');
+            })
+            .finally(() => setIsSyncing(false));
+        }
       } catch (err) {
         showToast(
           language === 'bn' ? 'সঠিক ব্যাকআপ JSON ফাইল নির্বাচন করুন!' : 'Invalid backup JSON file!',
@@ -1193,9 +1257,6 @@ export default function App() {
     // Reset input value so same file can be selected again
     e.target.value = '';
   };
-
-  // Check if owner is authenticated or locally unlocked
-  const isOwnerAuthenticated = (currentUser && currentUser.email && currentUser.email.toLowerCase() === ownerEmail.toLowerCase()) || isLocalUnlocked;
 
   // If not authenticated as the owner, render the LockScreen
   if (!isOwnerAuthenticated) {
