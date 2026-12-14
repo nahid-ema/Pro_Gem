@@ -397,6 +397,17 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                 </div>
                 <div
                   style={{
+                    fontSize: '12px',
+                    fontWeight: 800,
+                    color: '#000000',
+                    marginTop: '1px',
+                    lineHeight: 1.25,
+                  }}
+                >
+                  {t.receiptOwner}
+                </div>
+                <div
+                  style={{
                     fontSize: '11px',
                     fontWeight: 700,
                     color: '#000000',
@@ -606,34 +617,21 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
               <div style={dashedDividerStyle} />
 
-              {/* 8. Verification & Auto-Generated Footer */}
-              <div style={{ textAlign: 'center', color: '#000000', ...avoidBreakStyle }}>
-                <div
-                  style={{
-                    display: 'inline-block',
-                    border: '1.25px dashed #000000',
-                    padding: '1.5px 6px',
-                    fontSize: '11px',
-                    fontWeight: 900,
-                    lineHeight: 1.25,
-                    letterSpacing: '0.02em',
-                    marginBottom: '2px',
-                  }}
-                >
-                  {language === 'bn' ? '✓ যাচাইকৃত / VERIFIED' : '✓ VERIFIED RECEIPT'}
-                </div>
-                <div
-                  style={{
-                    fontSize: '10.5px',
-                    fontWeight: 700,
-                    lineHeight: 1.28,
-                    color: '#000000',
-                  }}
-                >
-                  {language === 'bn'
-                    ? 'কম্পিউটার থেকে স্বয়ংক্রিয়ভাবে প্রস্তুতকৃত রসিদ। কোনো স্বাক্ষরের প্রয়োজন নেই।'
-                    : 'Computer generated payment record. Valid without physical seal.'}
-                </div>
+              {/* 8. Verification Footer */}
+              <div
+                style={{
+                  textAlign: 'center',
+                  color: '#000000',
+                  fontSize: '11px',
+                  fontWeight: 800,
+                  lineHeight: 1.28,
+                  paddingTop: '1px',
+                  ...avoidBreakStyle,
+                }}
+              >
+                {language === 'bn'
+                  ? '✓ যাচাইকৃত কোনো স্বাক্ষরের প্রয়োজন নেই।'
+                  : '✓ Verified. No signature required.'}
               </div>
             </div>
           </div>

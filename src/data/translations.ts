@@ -184,7 +184,8 @@ export const translations = {
     // Receipt Modal
     receiptTitle: "ভাড়া জমার রসিদ",
     receiptHeader: "নাহিদ কুটির",
-    receiptAddress: "আবাসিক এলাকা, টঙ্গী, ঢাকা, বাংলাদেশ",
+    receiptOwner: "মালিক: হাবিবুর রহমান",
+    receiptAddress: "৩৬, হাফিজ উদ্দিন ব্যাপারী রোড, উত্তর আরিচপুর, টঙ্গী, গাজীপুর।",
     receiptDate: "জমার তারিখ",
     receiptNo: "রসিদ নং",
     receivedFrom: "গ্রাহক / ভাড়াটিয়া",
@@ -441,7 +442,8 @@ export const translations = {
     // Receipt Modal
     receiptTitle: "Rent Payment Receipt",
     receiptHeader: "Nahid Kutir",
-    receiptAddress: "Residential Area, Tongi, Dhaka, Bangladesh",
+    receiptOwner: "Owner: Habibur Rahman",
+    receiptAddress: "36, Hafiz Uddin Bepari Road, Uttar Arichpur, Tongi, Gazipur.",
     receiptDate: "Payment Date",
     receiptNo: "Receipt No",
     receivedFrom: "Received From",
