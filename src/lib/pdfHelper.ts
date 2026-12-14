@@ -13,9 +13,11 @@ export interface ThermalReceiptPDFOptions {
   fileName: string;
   /** Physical paper roll width in mm (default 58mm = 164.4pt) */
   paperWidthMm?: number;
-  /** Printable content width in mm (default 48mm for 58mm thermal printers) */
+  /** Printable DOM capture width in mm (default 48mm for 58mm thermal printheads) */
   printableWidthMm?: number;
-  /** Top & bottom margin in mm (default 2.5mm) */
+  /** Minimal horizontal outer margin in mm (default 0mm — inner 1mm padding is inside the 48mm container) */
+  horizontalMarginMm?: number;
+  /** Minimal top & bottom outer margin in mm (default 0.5mm) */
   verticalMarginMm?: number;
   /** High-DPI capture multiplier (default 4) */
   scale?: number;
@@ -390,7 +392,7 @@ async function captureThermalReceiptCanvas(
   clone.style.maxHeight = 'none';
   clone.style.overflow = 'visible';
   clone.style.margin = '0';
-  clone.style.padding = '8px 0 4px 0';
+  clone.style.padding = '0.5mm 1mm';
   clone.style.backgroundColor = '#ffffff';
   clone.style.color = '#000000';
   clone.style.fontFamily = '"Noto Sans Bengali", "Google Sans", system-ui, -apple-system, sans-serif';
@@ -419,7 +421,8 @@ async function captureThermalReceiptCanvas(
         maxHeight: 'none',
         overflow: 'visible',
         margin: '0',
-        padding: '8px 0 4px 0',
+        padding: '0.5mm 1mm',
+        boxSizing: 'border-box',
         backgroundColor: '#ffffff',
         color: '#000000',
       },
@@ -436,8 +439,9 @@ async function captureThermalReceiptCanvas(
 /**
  * Exports a receipt HTML element as a STRICTLY SINGLE-PAGE 58mm thermal printer PDF.
  * - Page width: exact 58mm (164.4pt)
- * - Printable content width: 48mm centered (5mm roll margins left/right)
- * - Top & bottom margins: 2.5mm (2mm–3mm range)
+ * - Outer side margins: 0mm (the 48mm receipt container carries its own tight 1mm internal side padding,
+ *   preventing double-margins when 58mm mini thermal printer apps map the PDF edge-to-edge onto a 48mm printhead)
+ * - Top & bottom outer margins: 0.5mm (minimal anti-clipping buffer, no extra blank paper feed)
  * - Page height: dynamically calculated to tightly fit the receipt on ONE continuous page
  */
 export async function exportThermalReceiptPDF(
@@ -448,18 +452,20 @@ export async function exportThermalReceiptPDF(
     fileName,
     paperWidthMm = 58,
     printableWidthMm = 48,
-    verticalMarginMm = 2.5,
+    horizontalMarginMm = 0,
+    verticalMarginMm = 0.5,
     scale = 4,
   } = options;
 
-  const safePrintableWidthMm = Math.min(printableWidthMm, paperWidthMm - 4);
-  const horizontalMarginMm = Number(((paperWidthMm - safePrintableWidthMm) / 2).toFixed(2));
+  const safeHorizontalMarginMm = Math.max(0, Math.min(horizontalMarginMm, 4));
+  const safeVerticalMarginMm = Math.max(0, Math.min(verticalMarginMm, 2));
+  const drawWidthMm = Number((paperWidthMm - safeHorizontalMarginMm * 2).toFixed(2));
 
-  const canvas = await captureThermalReceiptCanvas(element, safePrintableWidthMm, scale);
+  const canvas = await captureThermalReceiptCanvas(element, printableWidthMm, scale);
 
   // Calculate exact content height in mm preserving aspect ratio
-  const imgHeightMm = (canvas.height * safePrintableWidthMm) / canvas.width;
-  const pageHeightMm = Number((imgHeightMm + verticalMarginMm * 2).toFixed(2));
+  const imgHeightMm = (canvas.height * drawWidthMm) / canvas.width;
+  const pageHeightMm = Number((imgHeightMm + safeVerticalMarginMm * 2).toFixed(2));
   const orientation: 'portrait' | 'landscape' = pageHeightMm >= paperWidthMm ? 'portrait' : 'landscape';
 
   const pdf = new jsPDF({
@@ -473,9 +479,9 @@ export async function exportThermalReceiptPDF(
   pdf.addImage(
     imgData,
     'PNG',
-    horizontalMarginMm,
-    verticalMarginMm,
-    safePrintableWidthMm,
+    safeHorizontalMarginMm,
+    safeVerticalMarginMm,
+    drawWidthMm,
     imgHeightMm,
     undefined,
     'FAST'
@@ -486,21 +492,21 @@ export async function exportThermalReceiptPDF(
 }
 
 /**
- * Exports a receipt HTML element as a crisp 58mm thermal-proportioned PNG image.
+ * Exports a receipt HTML element as a crisp edge-to-edge thermal PNG image without excess outer margins.
  */
 export async function exportThermalReceiptImage(
   element: HTMLElement,
   fileName: string,
-  paperWidthMm = 58,
+  paperWidthMm = 48,
   printableWidthMm = 48,
-  verticalMarginMm = 2.5,
+  verticalMarginMm = 0.5,
   scale = 4
 ): Promise<void> {
   const canvas = await captureThermalReceiptCanvas(element, printableWidthMm, scale);
 
   const pxPerMm = canvas.width / printableWidthMm;
-  const padX = Math.round(((paperWidthMm - printableWidthMm) / 2) * pxPerMm);
-  const padY = Math.round(verticalMarginMm * pxPerMm);
+  const padX = Math.max(0, Math.round(((paperWidthMm - printableWidthMm) / 2) * pxPerMm));
+  const padY = Math.max(0, Math.round(verticalMarginMm * pxPerMm));
 
   const outCanvas = document.createElement('canvas');
   outCanvas.width = canvas.width + padX * 2;

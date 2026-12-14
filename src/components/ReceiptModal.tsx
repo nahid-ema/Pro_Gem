@@ -41,7 +41,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
       styleEl.textContent = `
         @page {
           size: 58mm auto;
-          margin: 2mm;
+          margin: 0mm;
         }
       `;
       document.head.appendChild(styleEl);
@@ -134,9 +134,9 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
       await exportThermalReceiptImage(
         el,
         `nahid-kutir-receipt-${canonicalReceiptNo}.png`,
-        58,
         48,
-        2.5,
+        48,
+        0.5,
         4
       );
       showToast?.(
@@ -159,7 +159,8 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
         fileName: `nahid-kutir-receipt-${canonicalReceiptNo}.pdf`,
         paperWidthMm: 58,
         printableWidthMm: 48,
-        verticalMarginMm: 2.5,
+        horizontalMarginMm: 0,
+        verticalMarginMm: 0.5,
         scale: 4,
       });
       showToast?.(
@@ -250,14 +251,14 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   };
 
   const dashedDividerStyle: React.CSSProperties = {
-    borderTop: '1px dashed #000000',
-    margin: '5px 0',
+    borderTop: '1.25px dashed #000000',
+    margin: '3.5px 0',
     width: '100%',
   };
 
   const solidDividerStyle: React.CSSProperties = {
     borderTop: '1.5px solid #000000',
-    margin: '5px 0',
+    margin: '3.5px 0',
     width: '100%',
   };
 
@@ -350,18 +351,18 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
           id="receiptPreviewBackdrop"
           className="bg-slate-100 dark:bg-slate-800/70 rounded-xl p-3 sm:p-4 flex justify-center overflow-x-auto"
         >
-          {/* Simulated 58mm Paper Roll Strip (58mm width with 5mm left/right padding -> 48mm printable width) */}
+          {/* Simulated 58mm Paper Roll Strip (48mm edge-to-edge printable content) */}
           <div
             id="receiptPaperFrame"
             className="bg-white shadow-md border border-slate-300 shrink-0"
             style={{
-              width: '58mm',
-              padding: '2.5mm 5mm',
+              width: '50mm',
+              padding: '1mm',
               boxSizing: 'border-box',
               colorScheme: 'light',
             }}
           >
-            {/* PRINTABLE 48mm SINGLE-COLUMN THERMAL RECEIPT CONTENT */}
+            {/* PRINTABLE 48mm EDGE-TO-EDGE SINGLE-COLUMN THERMAL RECEIPT CONTENT */}
             <div
               id="receiptContent"
               style={{
@@ -371,23 +372,23 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                 backgroundColor: '#ffffff',
                 color: '#000000',
                 fontFamily: '"Noto Sans Bengali", "Google Sans", system-ui, -apple-system, sans-serif',
-                fontSize: '10.5px',
-                lineHeight: 1.4,
+                fontSize: '12.5px',
+                lineHeight: 1.28,
                 colorScheme: 'light',
-                margin: 0,
-                padding: '6px 0 4px 0',
+                margin: '0 auto',
+                padding: '0.5mm 1mm',
                 pageBreakInside: 'avoid',
                 breakInside: 'avoid',
               }}
             >
               {/* 1. Property Header & Address */}
-              <div style={{ textAlign: 'center', paddingTop: '2px', ...avoidBreakStyle }}>
+              <div style={{ textAlign: 'center', paddingTop: '1px', ...avoidBreakStyle }}>
                 <div
                   style={{
-                    fontSize: '15px',
-                    fontWeight: 800,
+                    fontSize: '21px',
+                    fontWeight: 900,
                     color: '#000000',
-                    lineHeight: 1.5,
+                    lineHeight: 1.32,
                     paddingTop: '2px',
                     letterSpacing: '-0.01em',
                   }}
@@ -396,11 +397,11 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                 </div>
                 <div
                   style={{
-                    fontSize: '9px',
-                    fontWeight: 500,
+                    fontSize: '11px',
+                    fontWeight: 700,
                     color: '#000000',
                     marginTop: '1px',
-                    lineHeight: 1.35,
+                    lineHeight: 1.25,
                   }}
                 >
                   {t.receiptAddress}
@@ -410,22 +411,22 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               <div style={solidDividerStyle} />
 
               {/* 2. Receipt Identifiers (Single-Column Vertical Key-Value Rows) */}
-              <div style={{ marginTop: '5px', fontSize: '9.5px', color: '#000000', ...avoidBreakStyle }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '4px', marginBottom: '2px', ...avoidBreakStyle }}>
-                  <span style={{ fontWeight: 600 }}>{t.receiptNo}:</span>
-                  <span style={{ fontWeight: 700, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+              <div style={{ marginTop: '2px', fontSize: '12.5px', lineHeight: 1.28, color: '#000000', ...avoidBreakStyle }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '2px', marginBottom: '1.5px', ...avoidBreakStyle }}>
+                  <span style={{ fontWeight: 700, flexShrink: 0 }}>{t.receiptNo}:</span>
+                  <span style={{ fontWeight: 900, textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                     {receiptCode}
                   </span>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '4px', marginBottom: '2px', ...avoidBreakStyle }}>
-                  <span style={{ fontWeight: 600 }}>{t.receiptDate}:</span>
-                  <span style={{ fontWeight: 700, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '2px', marginBottom: '1.5px', ...avoidBreakStyle }}>
+                  <span style={{ fontWeight: 700, flexShrink: 0 }}>{t.receiptDate}:</span>
+                  <span style={{ fontWeight: 800, textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                     {rentRecord.date}
                   </span>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '4px', ...avoidBreakStyle }}>
-                  <span style={{ fontWeight: 600 }}>{t.roomAssigned}:</span>
-                  <span style={{ fontWeight: 800, textAlign: 'right' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '2px', ...avoidBreakStyle }}>
+                  <span style={{ fontWeight: 700, flexShrink: 0 }}>{t.roomAssigned}:</span>
+                  <span style={{ fontWeight: 900, textAlign: 'right' }}>
                     {t.roomText} {rentRecord.room}
                   </span>
                 </div>
@@ -434,17 +435,17 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               <div style={dashedDividerStyle} />
 
               {/* 3. Tenant Name & Mobile Number */}
-              <div style={{ fontSize: '9.5px', color: '#000000', ...avoidBreakStyle }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '4px', marginBottom: rentRecord.phone ? '2px' : 0, ...avoidBreakStyle }}>
-                  <span style={{ fontWeight: 600, flexShrink: 0 }}>{language === 'bn' ? 'ভাড়াটিয়া:' : 'Tenant:'}</span>
-                  <span style={{ fontWeight: 800, textAlign: 'right', wordBreak: 'break-word' }}>
+              <div style={{ fontSize: '12.5px', lineHeight: 1.28, color: '#000000', ...avoidBreakStyle }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '2px', marginBottom: rentRecord.phone ? '1.5px' : 0, ...avoidBreakStyle }}>
+                  <span style={{ fontWeight: 700, flexShrink: 0 }}>{language === 'bn' ? 'ভাড়াটিয়া:' : 'Tenant:'}</span>
+                  <span style={{ fontWeight: 900, textAlign: 'right', wordBreak: 'break-word' }}>
                     {rentRecord.tenant}
                   </span>
                 </div>
                 {rentRecord.phone && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '4px', ...avoidBreakStyle }}>
-                    <span style={{ fontWeight: 600, flexShrink: 0 }}>{language === 'bn' ? 'মোবাইল:' : 'Mobile:'}</span>
-                    <span style={{ fontWeight: 700, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '2px', ...avoidBreakStyle }}>
+                    <span style={{ fontWeight: 700, flexShrink: 0 }}>{language === 'bn' ? 'মোবাইল:' : 'Mobile:'}</span>
+                    <span style={{ fontWeight: 800, textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                       {rentRecord.phone}
                     </span>
                   </div>
@@ -459,11 +460,12 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
-                  fontSize: '9.5px',
-                  fontWeight: 800,
+                  fontSize: '12.5px',
+                  fontWeight: 900,
+                  lineHeight: 1.25,
                   color: '#000000',
-                  paddingBottom: '3px',
-                  borderBottom: '1px solid #000000',
+                  paddingBottom: '2px',
+                  borderBottom: '1.25px solid #000000',
                   ...avoidBreakStyle,
                 }}
               >
@@ -472,66 +474,66 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               </div>
 
               {/* Itemized Charges Rows */}
-              <div style={{ paddingTop: '3px', fontSize: '9.5px', color: '#000000', ...avoidBreakStyle }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '4px', padding: '1.5px 0', ...avoidBreakStyle }}>
-                  <span style={{ fontWeight: 500 }}>
+              <div style={{ paddingTop: '2px', fontSize: '12.5px', lineHeight: 1.28, color: '#000000', ...avoidBreakStyle }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '2px', padding: '1px 0', ...avoidBreakStyle }}>
+                  <span style={{ fontWeight: 700 }}>
                     {language === 'bn' ? '১. মূল ঘর ভাড়া' : '1. House Rent'}
                   </span>
-                  <span style={{ fontWeight: 700, textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                  <span style={{ fontWeight: 900, textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                     {formatCurrency(houseRent)}
                   </span>
                 </div>
 
                 {gasBill > 0 && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '4px', padding: '1.5px 0', ...avoidBreakStyle }}>
-                    <span style={{ fontWeight: 500 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '2px', padding: '1px 0', ...avoidBreakStyle }}>
+                    <span style={{ fontWeight: 700 }}>
                       {language === 'bn' ? '২. গ্যাস বিল' : '2. Gas Bill'}
                     </span>
-                    <span style={{ fontWeight: 700, textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                    <span style={{ fontWeight: 900, textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                       {formatCurrency(gasBill)}
                     </span>
                   </div>
                 )}
 
                 {waterBill > 0 && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '4px', padding: '1.5px 0', ...avoidBreakStyle }}>
-                    <span style={{ fontWeight: 500 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '2px', padding: '1px 0', ...avoidBreakStyle }}>
+                    <span style={{ fontWeight: 700 }}>
                       {language === 'bn' ? '৩. পানির বিল' : '3. Water Bill'}
                     </span>
-                    <span style={{ fontWeight: 700, textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                    <span style={{ fontWeight: 900, textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                       {formatCurrency(waterBill)}
                     </span>
                   </div>
                 )}
 
                 {wasteBill > 0 && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '4px', padding: '1.5px 0', ...avoidBreakStyle }}>
-                    <span style={{ fontWeight: 500 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '2px', padding: '1px 0', ...avoidBreakStyle }}>
+                    <span style={{ fontWeight: 700 }}>
                       {language === 'bn' ? '৪. ময়লার বিল' : '4. Waste Bill'}
                     </span>
-                    <span style={{ fontWeight: 700, textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                    <span style={{ fontWeight: 900, textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                       {formatCurrency(wasteBill)}
                     </span>
                   </div>
                 )}
 
                 {previousDue > 0 && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '4px', padding: '1.5px 0', ...avoidBreakStyle }}>
-                    <span style={{ fontWeight: 700 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '2px', padding: '1px 0', ...avoidBreakStyle }}>
+                    <span style={{ fontWeight: 800 }}>
                       {language === 'bn' ? 'পূর্বের বকেয়া' : 'Previous Due'}
                     </span>
-                    <span style={{ fontWeight: 800, textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                    <span style={{ fontWeight: 900, textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                       +{formatCurrency(previousDue)}
                     </span>
                   </div>
                 )}
 
                 {previousDue < 0 && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '4px', padding: '1.5px 0', ...avoidBreakStyle }}>
-                    <span style={{ fontWeight: 700 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '2px', padding: '1px 0', ...avoidBreakStyle }}>
+                    <span style={{ fontWeight: 800 }}>
                       {language === 'bn' ? 'পূর্বের অগ্রিম সমন্বয়' : 'Advance Adjusted'}
                     </span>
-                    <span style={{ fontWeight: 800, textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                    <span style={{ fontWeight: 900, textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                       -{formatCurrency(Math.abs(previousDue))}
                     </span>
                   </div>
@@ -541,19 +543,19 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               <div style={dashedDividerStyle} />
 
               {/* 5. Totals: Total Payable, Amount Paid, Due / Advance */}
-              <div style={{ fontSize: '10px', color: '#000000', ...avoidBreakStyle }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '4px', padding: '1.5px 0', ...avoidBreakStyle }}>
-                  <span style={{ fontWeight: 700 }}>
+              <div style={{ fontSize: '13px', lineHeight: 1.28, color: '#000000', ...avoidBreakStyle }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '2px', padding: '1px 0', ...avoidBreakStyle }}>
+                  <span style={{ fontWeight: 800 }}>
                     {language === 'bn' ? 'সর্বমোট পাওনা' : 'Total Payable'}
                   </span>
-                  <span style={{ fontWeight: 800, textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                  <span style={{ fontWeight: 900, textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                     {formatCurrency(totalPayable)}
                   </span>
                 </div>
 
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '4px', padding: '1.5px 0', ...avoidBreakStyle }}>
-                  <span style={{ fontWeight: 700 }}>{t.paidAmountText}</span>
-                  <span style={{ fontWeight: 800, textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '2px', padding: '1px 0', ...avoidBreakStyle }}>
+                  <span style={{ fontWeight: 800 }}>{t.paidAmountText}</span>
+                  <span style={{ fontWeight: 900, textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                     {formatCurrency(rentRecord.paid)}
                   </span>
                 </div>
@@ -564,10 +566,11 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                   style={{
                     display: 'flex',
                     justifyContent: 'space-between',
-                    gap: '4px',
-                    padding: '2px 0',
-                    fontSize: '11px',
+                    gap: '2px',
+                    padding: '1.5px 0',
+                    fontSize: '14.5px',
                     fontWeight: 900,
+                    lineHeight: 1.25,
                     ...avoidBreakStyle,
                   }}
                 >
@@ -587,13 +590,14 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               {/* 6. Payment Status */}
               <div
                 style={{
-                  border: '1px solid #000000',
-                  padding: '3px 4px',
+                  border: '1.5px solid #000000',
+                  padding: '3px 3px',
                   textAlign: 'center',
-                  fontSize: '9.5px',
-                  fontWeight: 800,
+                  fontSize: '11.5px',
+                  fontWeight: 900,
+                  lineHeight: 1.25,
                   color: '#000000',
-                  marginTop: '3px',
+                  marginTop: '1.5px',
                   ...avoidBreakStyle,
                 }}
               >
@@ -607,21 +611,22 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                 <div
                   style={{
                     display: 'inline-block',
-                    border: '1px dashed #000000',
-                    padding: '1px 6px',
-                    fontSize: '8.5px',
-                    fontWeight: 800,
-                    letterSpacing: '0.04em',
-                    marginBottom: '3px',
+                    border: '1.25px dashed #000000',
+                    padding: '1.5px 6px',
+                    fontSize: '11px',
+                    fontWeight: 900,
+                    lineHeight: 1.25,
+                    letterSpacing: '0.02em',
+                    marginBottom: '2px',
                   }}
                 >
                   {language === 'bn' ? '✓ যাচাইকৃত / VERIFIED' : '✓ VERIFIED RECEIPT'}
                 </div>
                 <div
                   style={{
-                    fontSize: '8px',
-                    fontWeight: 500,
-                    lineHeight: 1.3,
+                    fontSize: '10.5px',
+                    fontWeight: 700,
+                    lineHeight: 1.28,
                     color: '#000000',
                   }}
                 >

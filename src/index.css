@@ -300,7 +300,8 @@ html {
   #receiptContent {
     border: none !important;
     border-radius: 0 !important;
-    padding: 0 !important;
+    padding: 0.5mm 1mm !important;
+    box-sizing: border-box !important;
     background: #ffffff !important;
     color: #000000 !important;
     width: 48mm !important;
@@ -314,7 +315,9 @@ html {
 
   /* Strict 58mm Mini Thermal Printer Single-Page Enforcement for Receipts */
   html:has(body.receipt-modal-active),
-  body.receipt-modal-active {
+  html:has(#receiptModalOverlay),
+  body.receipt-modal-active,
+  body:has(#receiptModalOverlay) {
     width: 58mm !important;
     max-width: 58mm !important;
     min-height: 0 !important;
@@ -329,13 +332,17 @@ html {
   body.receipt-modal-active #receiptModalOverlay,
   body.receipt-modal-active #receiptModalCard,
   body.receipt-modal-active #receiptPreviewBackdrop,
-  body.receipt-modal-active #receiptPaperFrame {
+  body.receipt-modal-active #receiptPaperFrame,
+  body:has(#receiptModalOverlay) #receiptModalOverlay,
+  body:has(#receiptModalOverlay) #receiptModalCard,
+  body:has(#receiptModalOverlay) #receiptPreviewBackdrop,
+  body:has(#receiptModalOverlay) #receiptPaperFrame {
     position: static !important;
     width: 100% !important;
-    max-width: 54mm !important;
+    max-width: 58mm !important;
     min-height: 0 !important;
     height: auto !important;
-    margin: 0 auto !important;
+    margin: 0 !important;
     padding: 0 !important;
     border: none !important;
     border-radius: 0 !important;
@@ -348,7 +355,9 @@ html {
   }
 
   body.receipt-modal-active #receiptContent,
-  body.receipt-modal-active #receiptContent * {
+  body.receipt-modal-active #receiptContent *,
+  body:has(#receiptModalOverlay) #receiptContent,
+  body:has(#receiptModalOverlay) #receiptContent * {
     color: #000000 !important;
     border-color: #000000 !important;
     text-shadow: none !important;
@@ -360,12 +369,14 @@ html {
     print-color-adjust: exact !important;
   }
 
-  body.receipt-modal-active #receiptContent {
+  body.receipt-modal-active #receiptContent,
+  body:has(#receiptModalOverlay) #receiptContent {
     background: #ffffff !important;
     width: 48mm !important;
     max-width: 48mm !important;
     margin: 0 auto !important;
-    padding: 2mm 0 1mm 0 !important;
+    padding: 0.5mm 1mm !important;
+    box-sizing: border-box !important;
   }
 
   /* Strip UI card shadows, dark mode slate fills, rounded shapes, and background effects */
