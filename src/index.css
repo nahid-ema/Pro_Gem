@@ -362,6 +362,7 @@ html {
     border-color: #000000 !important;
     text-shadow: none !important;
     box-shadow: none !important;
+    letter-spacing: normal !important;
     font-family: "Noto Sans Bengali", "Google Sans", system-ui, -apple-system, sans-serif !important;
     page-break-inside: avoid !important;
     break-inside: avoid !important;
@@ -375,7 +376,7 @@ html {
     width: 48mm !important;
     max-width: 48mm !important;
     margin: 0 auto !important;
-    padding: 0.5mm 1mm !important;
+    padding: 0.25mm 1mm !important;
     box-sizing: border-box !important;
   }
 

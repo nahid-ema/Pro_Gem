@@ -392,7 +392,8 @@ async function captureThermalReceiptCanvas(
   clone.style.maxHeight = 'none';
   clone.style.overflow = 'visible';
   clone.style.margin = '0';
-  clone.style.padding = '0.5mm 1mm';
+  clone.style.padding = '0.25mm 1mm';
+  clone.style.letterSpacing = 'normal';
   clone.style.backgroundColor = '#ffffff';
   clone.style.color = '#000000';
   clone.style.fontFamily = '"Noto Sans Bengali", "Google Sans", system-ui, -apple-system, sans-serif';
@@ -421,7 +422,8 @@ async function captureThermalReceiptCanvas(
         maxHeight: 'none',
         overflow: 'visible',
         margin: '0',
-        padding: '0.5mm 1mm',
+        padding: '0.25mm 1mm',
+        letterSpacing: 'normal',
         boxSizing: 'border-box',
         backgroundColor: '#ffffff',
         color: '#000000',
