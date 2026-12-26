@@ -4,6 +4,7 @@
 @import "@fontsource/google-sans/600.css";
 @import "@fontsource/google-sans/700.css";
 @import url("https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@300;400;500;600;700;800;900&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@500;600;700&display=swap");
 @import "tailwindcss";
 
 @theme {
@@ -363,7 +364,7 @@ html {
     text-shadow: none !important;
     box-shadow: none !important;
     letter-spacing: normal !important;
-    font-family: "Noto Sans Bengali", "Google Sans", system-ui, -apple-system, sans-serif !important;
+    font-family: "Hind Siliguri", sans-serif !important;
     page-break-inside: avoid !important;
     break-inside: avoid !important;
     -webkit-print-color-adjust: exact !important;

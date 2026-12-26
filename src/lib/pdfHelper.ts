@@ -353,19 +353,26 @@ export async function exportElementToPDF(
 }
 
 /**
- * Captures a 48mm thermal receipt element at high DPI in pure light mode (#000000 on #ffffff)
- * after waiting for Bangla webfonts (Noto Sans Bengali) to load.
+ * Captures a 48mm thermal receipt element at high DPI in pure light mode (#000000 on #FFFFFF)
+ * after waiting for Hind Siliguri Bangla webfonts (500, 600, 700) to finish loading.
  */
 async function captureThermalReceiptCanvas(
   element: HTMLElement,
   printableWidthMm = 48,
   scale = 4
 ): Promise<HTMLCanvasElement> {
-  if (typeof document !== 'undefined' && 'fonts' in document && document.fonts?.ready) {
+  if (typeof document !== 'undefined' && 'fonts' in document) {
     try {
-      await document.fonts.ready;
+      await Promise.all([
+        document.fonts.load('500 12px "Hind Siliguri"'),
+        document.fonts.load('600 12.5px "Hind Siliguri"'),
+        document.fonts.load('700 14.5px "Hind Siliguri"'),
+      ]);
+      if (document.fonts.ready) {
+        await document.fonts.ready;
+      }
     } catch (_) {
-      // Proceed even if fonts.ready rejects
+      // Proceed even if fonts loading throws
     }
   }
 
@@ -377,7 +384,7 @@ async function captureThermalReceiptCanvas(
   host.style.margin = '0';
   host.style.padding = '0';
   host.style.border = '0';
-  host.style.backgroundColor = '#ffffff';
+  host.style.backgroundColor = '#FFFFFF';
   host.style.color = '#000000';
   host.style.colorScheme = 'light';
   host.style.pointerEvents = 'none';
@@ -394,9 +401,9 @@ async function captureThermalReceiptCanvas(
   clone.style.margin = '0';
   clone.style.padding = '0.25mm 1mm';
   clone.style.letterSpacing = 'normal';
-  clone.style.backgroundColor = '#ffffff';
+  clone.style.backgroundColor = '#FFFFFF';
   clone.style.color = '#000000';
-  clone.style.fontFamily = '"Noto Sans Bengali", "Google Sans", system-ui, -apple-system, sans-serif';
+  clone.style.fontFamily = '"Hind Siliguri", sans-serif';
 
   host.appendChild(clone);
   document.body.appendChild(host);
@@ -411,7 +418,7 @@ async function captureThermalReceiptCanvas(
     const height = Math.max(Math.ceil(Math.max(clone.scrollHeight, rect.height)), 100);
 
     const canvas = await domToImage.toCanvas(clone, {
-      bgcolor: '#ffffff',
+      bgcolor: '#FFFFFF',
       width: width * scale,
       height: height * scale,
       style: {
@@ -425,8 +432,9 @@ async function captureThermalReceiptCanvas(
         padding: '0.25mm 1mm',
         letterSpacing: 'normal',
         boxSizing: 'border-box',
-        backgroundColor: '#ffffff',
+        backgroundColor: '#FFFFFF',
         color: '#000000',
+        fontFamily: '"Hind Siliguri", sans-serif',
       },
     });
 
