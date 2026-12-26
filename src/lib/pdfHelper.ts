@@ -352,29 +352,45 @@ export async function exportElementToPDF(
   }
 }
 
+const THERMAL_FONT_SAMPLE =
+  'নাহিদ কুটির মালিক হাবিবুর রহমান ৩৬ হাফিজ উদ্দিন ব্যাপারী রোড উত্তর আরিচপুর টঙ্গী গাজীপুর রসিদ নং তারিখ রুম ভাড়াটিয়া মোবাইল বিলের বিবরণ টাকা মূল ঘর গ্যাস পানির ময়লার পূর্বের বকেয়া অগ্রিম সমন্বয় সর্বমোট পাওনা গৃহীত জমা অবশিষ্ট অবস্থা সম্পূর্ণ পরিশোধিত আংশিক অপরিশোধিত যাচাইকৃত কোনো স্বাক্ষরের প্রয়োজন নেই ৳০১২৩৪৫৬৭৮৯0123456789 #NK-2026-0001 PAID UNPAID PARTIAL VERIFIED';
+
+const THERMAL_FONT_STACK = '"IBM Plex Sans", "Noto Sans Bengali", sans-serif';
+
+/**
+ * Ensures both IBM Plex Sans (Latin/digits) and Noto Sans Bengali (Bangla)
+ * weights 500, 600, and 700 are fully loaded before canvas capture or printing.
+ */
+export async function ensureThermalFontsLoaded(): Promise<void> {
+  if (typeof document === 'undefined' || !('fonts' in document)) return;
+  try {
+    await Promise.all([
+      document.fonts.load('500 12px "IBM Plex Sans"', THERMAL_FONT_SAMPLE),
+      document.fonts.load('600 12.5px "IBM Plex Sans"', THERMAL_FONT_SAMPLE),
+      document.fonts.load('700 14.5px "IBM Plex Sans"', THERMAL_FONT_SAMPLE),
+      document.fonts.load('500 12px "Noto Sans Bengali"', THERMAL_FONT_SAMPLE),
+      document.fonts.load('600 12.5px "Noto Sans Bengali"', THERMAL_FONT_SAMPLE),
+      document.fonts.load('700 14.5px "Noto Sans Bengali"', THERMAL_FONT_SAMPLE),
+      document.fonts.load('700 21px "Noto Sans Bengali"', THERMAL_FONT_SAMPLE),
+    ]);
+    if (document.fonts.ready) {
+      await document.fonts.ready;
+    }
+  } catch (_) {
+    // Proceed even if fonts loading rejects
+  }
+}
+
 /**
  * Captures a 48mm thermal receipt element at high DPI in pure light mode (#000000 on #FFFFFF)
- * after waiting for Hind Siliguri Bangla webfonts (500, 600, 700) to finish loading.
+ * after waiting for bundled thermal sans webfonts (IBM Plex Sans + Noto Sans Bengali) to load.
  */
 async function captureThermalReceiptCanvas(
   element: HTMLElement,
   printableWidthMm = 48,
   scale = 4
 ): Promise<HTMLCanvasElement> {
-  if (typeof document !== 'undefined' && 'fonts' in document) {
-    try {
-      await Promise.all([
-        document.fonts.load('500 12px "Hind Siliguri"'),
-        document.fonts.load('600 12.5px "Hind Siliguri"'),
-        document.fonts.load('700 14.5px "Hind Siliguri"'),
-      ]);
-      if (document.fonts.ready) {
-        await document.fonts.ready;
-      }
-    } catch (_) {
-      // Proceed even if fonts loading throws
-    }
-  }
+  await ensureThermalFontsLoaded();
 
   const host = document.createElement('div');
   host.style.position = 'fixed';
@@ -384,8 +400,10 @@ async function captureThermalReceiptCanvas(
   host.style.margin = '0';
   host.style.padding = '0';
   host.style.border = '0';
-  host.style.backgroundColor = '#FFFFFF';
+  host.style.backgroundColor = '#ffffff';
   host.style.color = '#000000';
+  host.style.fontFamily = THERMAL_FONT_STACK;
+  host.style.letterSpacing = 'normal';
   host.style.colorScheme = 'light';
   host.style.pointerEvents = 'none';
   host.style.zIndex = '-9999';
@@ -401,14 +419,15 @@ async function captureThermalReceiptCanvas(
   clone.style.margin = '0';
   clone.style.padding = '0.25mm 1mm';
   clone.style.letterSpacing = 'normal';
-  clone.style.backgroundColor = '#FFFFFF';
+  clone.style.backgroundColor = '#ffffff';
   clone.style.color = '#000000';
-  clone.style.fontFamily = '"Hind Siliguri", sans-serif';
+  clone.style.fontFamily = THERMAL_FONT_STACK;
 
   host.appendChild(clone);
   document.body.appendChild(host);
 
   try {
+    await ensureThermalFontsLoaded();
     await new Promise<void>((resolve) =>
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
     );
@@ -418,9 +437,29 @@ async function captureThermalReceiptCanvas(
     const height = Math.max(Math.ceil(Math.max(clone.scrollHeight, rect.height)), 100);
 
     const canvas = await domToImage.toCanvas(clone, {
-      bgcolor: '#FFFFFF',
+      bgcolor: '#ffffff',
       width: width * scale,
       height: height * scale,
+      filterStyles: (node: Node, styleName: string) => {
+        // Prevent dom-to-image-more from freezing inline text span boxes or logical sizes,
+        // which causes Bangla/Latin glyph overlap inside SVG foreignObject.
+        if (
+          styleName === 'inline-size' ||
+          styleName === 'block-size' ||
+          styleName === 'min-inline-size' ||
+          styleName === 'max-inline-size' ||
+          styleName === 'min-block-size' ||
+          styleName === 'max-block-size'
+        ) {
+          return false;
+        }
+        if (node instanceof HTMLElement && node.tagName === 'SPAN') {
+          if (styleName === 'width' || styleName === 'height') {
+            return false;
+          }
+        }
+        return true;
+      },
       style: {
         transform: `scale(${scale})`,
         transformOrigin: 'top left',
@@ -432,9 +471,9 @@ async function captureThermalReceiptCanvas(
         padding: '0.25mm 1mm',
         letterSpacing: 'normal',
         boxSizing: 'border-box',
-        backgroundColor: '#FFFFFF',
+        backgroundColor: '#ffffff',
         color: '#000000',
-        fontFamily: '"Hind Siliguri", sans-serif',
+        fontFamily: THERMAL_FONT_STACK,
       },
     });
 

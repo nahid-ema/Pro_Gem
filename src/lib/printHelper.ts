@@ -1,3 +1,5 @@
+import { ensureThermalFontsLoaded } from './pdfHelper';
+
 export const triggerPrint = (
   language: string,
   receiptId?: string,
@@ -32,20 +34,7 @@ export const triggerPrint = (
       }
     } else {
       setTimeout(async () => {
-        if (typeof document !== 'undefined' && 'fonts' in document) {
-          try {
-            await Promise.all([
-              document.fonts.load('500 12px "Hind Siliguri"'),
-              document.fonts.load('600 12.5px "Hind Siliguri"'),
-              document.fonts.load('700 14.5px "Hind Siliguri"'),
-            ]);
-            if (document.fonts.ready) {
-              await document.fonts.ready;
-            }
-          } catch (_) {
-            // Proceed even if fonts loading throws
-          }
-        }
+        await ensureThermalFontsLoaded();
         window.print();
       }, 300);
     }
