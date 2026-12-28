@@ -3,6 +3,7 @@ import { RentRecord, Tenant, Room, Language } from '../types';
 import { getTranslation } from '../data/translations';
 import { matchesQuery } from '../lib/search';
 import { formatShortDate } from '../lib/dateUtils';
+import { computePreviousDueForMonth, getRoomMonthlyPackage, toYearMonth } from '../lib/dueCalculator';
 import { ConfirmDialogOptions } from './ConfirmModal';
 
 interface RentSectionProps {
@@ -83,37 +84,81 @@ export const RentSection: React.FC<RentSectionProps> = ({
     targetDate = date,
     excludeRecordId: string | null = editingId
   ) => {
-    let roomKey = '';
-    let tenantKey = '';
+    let roomNo = '';
+    let tenantName = '';
 
     if (targetTenantId) {
       const tn = safeTenants.find((t) => t && t.id === targetTenantId);
       if (!tn) return 0;
-      roomKey = (tn.room || '').trim().toLowerCase();
-      tenantKey = (tn.name || '').trim().toLowerCase();
+      roomNo = (tn.room || '').trim();
+      tenantName = (tn.name || '').trim();
     } else if (historicalTenantName && dispRoom) {
-      roomKey = dispRoom.trim().toLowerCase();
-      tenantKey = historicalTenantName.trim().toLowerCase();
+      roomNo = dispRoom.trim();
+      tenantName = historicalTenantName.trim();
     } else {
       return 0;
     }
 
-    const priorRecords = safeRents.filter((r) => {
-      if (!r || r.isVacant || (excludeRecordId && r.id === excludeRecordId)) return false;
+    const roomKey = roomNo.toLowerCase();
+    const tenantKey = tenantName.toLowerCase();
+    const matchedRoom = safeRooms.find(
+      (r) => r && (r.roomNo || '').trim().toLowerCase() === roomKey
+    );
+
+    const eligibleRents = excludeRecordId
+      ? safeRents.filter((r) => r && r.id !== excludeRecordId)
+      : safeRents;
+
+    const targetYM = toYearMonth(targetDate);
+    if (!targetYM) {
+      const priorRecords = eligibleRents.filter((r) => {
+        if (!r || r.isVacant) return false;
+        const rRoom = (r.room || '').trim().toLowerCase();
+        const rTenant = (r.tenant || '').trim().toLowerCase();
+        return rRoom === roomKey && rTenant === tenantKey;
+      });
+      return priorRecords.reduce((sum, r) => sum + ((r.rent || 0) - (r.paid || 0)), 0);
+    }
+
+    const hasPriorMonthRecord = eligibleRents.some((r) => {
+      if (!r || r.isVacant) return false;
       const rRoom = (r.room || '').trim().toLowerCase();
       const rTenant = (r.tenant || '').trim().toLowerCase();
       if (rRoom !== roomKey || rTenant !== tenantKey) return false;
-      if (targetDate && r.date) {
-        if (r.date < targetDate) return true;
-        if (r.date === targetDate && r.id !== excludeRecordId) return true;
-        return false;
-      }
-      return true;
+      const ym = toYearMonth(r.date);
+      return ym !== null && ym < targetYM;
     });
 
-    const priorRentSum = priorRecords.reduce((sum, r) => sum + (r.rent || 0), 0);
-    const priorPaidSum = priorRecords.reduce((sum, r) => sum + (r.paid || 0), 0);
-    return priorRentSum - priorPaidSum;
+    // If the record being edited is the tenant's earliest record, preserve its manual opening balance
+    let basePrevDue = computePreviousDueForMonth(
+      eligibleRents,
+      matchedRoom,
+      roomNo,
+      tenantName,
+      targetYM
+    );
+    if (!hasPriorMonthRecord && excludeRecordId) {
+      const currentRec = safeRents.find((r) => r && r.id === excludeRecordId);
+      if (currentRec && currentRec.previousDue !== undefined) {
+        basePrevDue = currentRec.previousDue;
+      }
+    }
+
+    // Account for earlier/same-day records within the SAME month (e.g., split payments)
+    const sameMonthEarlier = eligibleRents.filter((r) => {
+      if (!r || r.isVacant || !r.date) return false;
+      const rRoom = (r.room || '').trim().toLowerCase();
+      const rTenant = (r.tenant || '').trim().toLowerCase();
+      if (rRoom !== roomKey || rTenant !== tenantKey) return false;
+      if (toYearMonth(r.date) !== targetYM) return false;
+      return r.date <= targetDate;
+    });
+    const sameMonthDelta = sameMonthEarlier.reduce(
+      (sum, r) => sum + ((r.rent || 0) - (r.paid || 0)),
+      0
+    );
+
+    return basePrevDue + sameMonthDelta;
   };
 
   const prevDues = getPreviousDues();
@@ -170,12 +215,13 @@ export const RentSection: React.FC<RentSectionProps> = ({
           setDate(rt.date);
           setDispRoom(rt.room || '');
           setDispPhone(rt.phone || '');
-          const prevDueForRec =
-            rt.previousDue !== undefined
-              ? rt.previousDue
-              : getPreviousDues(initialTenantId, rt.date, rt.id);
-          const fullPayable = Math.max(0, (rt.rent || 0) + prevDueForRec);
-          setRent(String(rt.rent || 0));
+          const matchedRoom = safeRooms.find(
+            (r) => r && (r.roomNo || '').trim().toLowerCase() === (rt.room || '').trim().toLowerCase()
+          );
+          const effectiveRent = (rt.rent || 0) > 0 ? rt.rent : getRoomMonthlyPackage(matchedRoom);
+          const prevDueForRec = getPreviousDues(initialTenantId, rt.date, rt.id);
+          const fullPayable = Math.max(0, effectiveRent + prevDueForRec);
+          setRent(String(effectiveRent));
           setPaid(String(fullPayable));
           setNote(rt.note || '');
           onClearQuickPay?.();
@@ -210,8 +256,15 @@ export const RentSection: React.FC<RentSectionProps> = ({
 
     if (existingRecord) {
       if (existingRecord.id !== editingId) {
+        const rm = safeRooms.find(
+          (r) => r && (r.roomNo || '').trim().toLowerCase() === targetRoom
+        );
+        const effectiveRent =
+          !existingRecord.isVacant && (existingRecord.rent || 0) <= 0
+            ? getRoomMonthlyPackage(rm)
+            : existingRecord.rent || 0;
         setEditingId(existingRecord.id);
-        setRent(String(existingRecord.rent || 0));
+        setRent(String(effectiveRent));
         setPaid(String(existingRecord.paid || 0));
         setNote(existingRecord.note || '');
       }
@@ -222,7 +275,7 @@ export const RentSection: React.FC<RentSectionProps> = ({
       );
       if (rm) {
         const previousDues = getPreviousDues(selectedTenantId, date, null);
-        const currentPkg = (rm.rentAmount || 0) + (rm.gasBill || 0) + (rm.waterBill || 0) + (rm.wasteBill || 0);
+        const currentPkg = getRoomMonthlyPackage(rm);
         const suggestedPaid = Math.max(0, currentPkg + previousDues);
         setRent(String(currentPkg));
         setPaid(String(suggestedPaid));

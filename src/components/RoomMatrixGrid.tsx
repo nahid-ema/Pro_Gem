@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Room, Tenant, RentRecord, Language, TabType } from '../types';
 import { getTranslation } from '../data/translations';
+import { calculateTenantMonthSummary, getRoomMonthlyPackage } from '../lib/dueCalculator';
 
 interface RoomMatrixGridProps {
   rooms: Room[];
@@ -44,11 +45,43 @@ export const RoomMatrixGrid: React.FC<RoomMatrixGridProps> = ({
         (t) => String(t.room).trim().toLowerCase() === String(room.roomNo).trim().toLowerCase()
       );
 
-      const totalPackage =
-        (room.rentAmount || 0) +
-        (room.gasBill || 0) +
-        (room.waterBill || 0) +
-        (room.wasteBill || 0);
+      const totalPackage = getRoomMonthlyPackage(room);
+
+      if (tenant && selectedMonth !== 'all') {
+        const summary = calculateTenantMonthSummary({
+          rents,
+          room,
+          roomNo: room.roomNo,
+          tenantName: tenant.name,
+          targetYear: selectedYear,
+          targetMonth: selectedMonth,
+        });
+
+        if (summary.isVacant) {
+          return {
+            room,
+            tenant,
+            isVacant: true,
+            status: 'vacant' as const,
+            paidAmount: 0,
+            dueAmount: 0,
+            rentRecord: summary.latestRecord,
+            totalPackage,
+          };
+        }
+
+        const isPaid = summary.dueAmount <= 0;
+        return {
+          room,
+          tenant,
+          isVacant: false,
+          status: (isPaid ? 'paid' : 'due') as 'paid' | 'due',
+          paidAmount: summary.paidAmount,
+          dueAmount: isPaid ? 0 : summary.dueAmount,
+          rentRecord: summary.latestRecord,
+          totalPackage: summary.basePackage,
+        };
+      }
 
       const matchedRents = rents.filter((r) => {
         const matchesRoom =
@@ -67,84 +100,40 @@ export const RoomMatrixGrid: React.FC<RoomMatrixGridProps> = ({
         return matchesRoom && matchesPeriod;
       });
 
-      const latestRecord = matchedRents.length > 0 ? matchedRents[matchedRents.length - 1] : null;
+      const nonVacantMatched = matchedRents.filter((r) => !r.isVacant);
+      const latestRecord =
+        nonVacantMatched.length > 0
+          ? nonVacantMatched[nonVacantMatched.length - 1]
+          : matchedRents.length > 0
+          ? matchedRents[matchedRents.length - 1]
+          : null;
 
-      if (latestRecord) {
-        if (latestRecord.isVacant) {
-          return {
-            room,
-            tenant,
-            isVacant: true,
-            status: 'vacant' as const,
-            paidAmount: 0,
-            dueAmount: 0,
-            rentRecord: latestRecord,
-            totalPackage,
-          };
-        }
-        const isPaid = latestRecord.due <= 0;
+      if (latestRecord && !latestRecord.isVacant) {
+        const paidAmount = nonVacantMatched.reduce((sum, r) => sum + (r.paid || 0), 0);
+        const dueAmount = nonVacantMatched.reduce((sum, r) => sum + (r.due || 0), 0);
+        const isPaid = dueAmount <= 0;
         return {
           room,
-          tenant,
+          tenant: tenant || null,
           isVacant: false,
           status: (isPaid ? 'paid' : 'due') as 'paid' | 'due',
-          paidAmount: latestRecord.paid,
-          dueAmount: latestRecord.due,
+          paidAmount,
+          dueAmount: isPaid ? 0 : dueAmount,
           rentRecord: latestRecord,
           totalPackage: latestRecord.rent || totalPackage,
         };
-      } else {
-        if (!tenant) {
-          return {
-            room,
-            tenant: null,
-            isVacant: true,
-            status: 'vacant' as const,
-            paidAmount: 0,
-            dueAmount: 0,
-            rentRecord: null,
-            totalPackage,
-          };
-        }
-        const yy = selectedYear === 'all' ? new Date().getFullYear().toString() : selectedYear;
-        const mm =
-          selectedMonth === 'all'
-            ? String(new Date().getMonth() + 1).padStart(2, '0')
-            : selectedMonth.padStart(2, '0');
-        const targetDateStr = `${yy}-${mm}-01`;
-
-        let priorRentSum = 0;
-        let priorPaidSum = 0;
-        const rRoom = String(room.roomNo).trim().toLowerCase();
-        const rTenant = String(tenant.name).trim().toLowerCase();
-
-        rents.forEach((r) => {
-          if (r.date && r.date < targetDateStr) {
-            if (
-              (r.room || '').trim().toLowerCase() === rRoom &&
-              (r.tenant || '').trim().toLowerCase() === rTenant
-            ) {
-              priorRentSum += r.rent || 0;
-              priorPaidSum += r.paid || 0;
-            }
-          }
-        });
-        const prevDues = priorRentSum - priorPaidSum;
-        const estDue = totalPackage + prevDues;
-
-        const isActuallyPaid = estDue <= 0;
-
-        return {
-          room,
-          tenant,
-          isVacant: false,
-          status: (isActuallyPaid ? 'paid' : 'due') as 'paid' | 'due',
-          paidAmount: 0,
-          dueAmount: isActuallyPaid ? 0 : estDue,
-          rentRecord: null,
-          totalPackage,
-        };
       }
+
+      return {
+        room,
+        tenant: tenant || null,
+        isVacant: true,
+        status: 'vacant' as const,
+        paidAmount: 0,
+        dueAmount: 0,
+        rentRecord: latestRecord,
+        totalPackage,
+      };
     });
   }, [rooms, tenants, rents, selectedYear, selectedMonth]);
 

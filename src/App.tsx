@@ -19,6 +19,7 @@ import {
   validateAndMergeBackup 
 } from './lib/storage';
 import { auth, db, isFirebaseInitialized, handleFirestoreError, OperationType, sanitizeForFirestore } from './lib/firebase';
+import { calculateTenantMonthSummary } from './lib/dueCalculator';
 import { onAuthStateChanged, User, signOut } from 'firebase/auth';
 import { collection, onSnapshot, deleteDoc, doc, setDoc, query, limit } from 'firebase/firestore';
 import {
@@ -573,82 +574,71 @@ export default function App() {
   const unpaidTenantItems = useMemo<UnpaidTenantItem[]>(() => {
     const isAllY = selectedYear === 'all';
     const isAllM = selectedMonth === 'all';
-
-    const roomDueMap = new Map<string, number>();
-    const roomHasRecordMap = new Map<string, boolean>();
-    const roomRecordIdMap = new Map<string, string>();
-
-    (rents || [])
-      .filter((r) => {
-        if (!r || !r.date) return false;
-        const [y, m] = r.date.split('-');
-        const matchY = isAllY || y === selectedYear;
-        const matchM = isAllM || m === selectedMonth;
-        return matchY && matchM;
-      })
-      .forEach((r) => {
-        const key = (r.room || '').trim().toLowerCase();
-        roomHasRecordMap.set(key, true);
-        roomRecordIdMap.set(key, r.id);
-        const prev = roomDueMap.get(key) || 0;
-        roomDueMap.set(key, prev + (r.due || 0));
-      });
-
     const items: UnpaidTenantItem[] = [];
 
-    (tenants || []).forEach((tn) => {
-      if (!tn) return;
-      const roomNoTrim = (tn.room || '').trim();
-      const roomKey = roomNoTrim.toLowerCase();
-      const hasRecord = roomHasRecordMap.get(roomKey) || false;
-      const rentRecordId = roomRecordIdMap.get(roomKey);
-      const due = roomDueMap.get(roomKey) || 0;
-      const matchedRoom = (rooms || []).find((r) => r && (r.roomNo || '').trim().toLowerCase() === roomKey);
+    if (isAllM) {
+      const roomDueMap = new Map<string, number>();
+      const roomHasRecordMap = new Map<string, boolean>();
+      const roomRecordIdMap = new Map<string, string>();
 
-      if (hasRecord) {
-        if (due > 0) {
+      (rents || [])
+        .filter((r) => {
+          if (!r || !r.date || r.isVacant) return false;
+          const [y] = r.date.split('-');
+          return isAllY || y === selectedYear;
+        })
+        .forEach((r) => {
+          const key = (r.room || '').trim().toLowerCase();
+          roomHasRecordMap.set(key, true);
+          roomRecordIdMap.set(key, r.id);
+          roomDueMap.set(key, (roomDueMap.get(key) || 0) + (r.due || 0));
+        });
+
+      (tenants || []).forEach((tn) => {
+        if (!tn) return;
+        const roomKey = (tn.room || '').trim().toLowerCase();
+        const due = roomDueMap.get(roomKey) || 0;
+        const hasRecord = roomHasRecordMap.get(roomKey) || false;
+        const matchedRoom = (rooms || []).find((r) => r && (r.roomNo || '').trim().toLowerCase() === roomKey);
+        if (hasRecord && due > 0) {
           items.push({
             tenant: tn,
             room: matchedRoom,
             estimatedDue: due,
             hasRecord: true,
-            rentRecordId,
+            rentRecordId: roomRecordIdMap.get(roomKey),
           });
         }
-      } else {
-        // If tenant has no payment record in the selected month
-        if (!isAllM) {
-          let estDue = 0;
-          if (matchedRoom) {
-            estDue = (matchedRoom.rentAmount || 0) + (matchedRoom.gasBill || 0) + (matchedRoom.waterBill || 0) + (matchedRoom.wasteBill || 0);
-          }
-          
-          const targetDateStr = `${selectedYear === 'all' ? new Date().getFullYear().toString() : selectedYear}-${selectedMonth.padStart(2, '0')}-01`;
-          let priorRentSum = 0;
-          let priorPaidSum = 0;
-          const rRoom = roomNoTrim.toLowerCase();
-          const rTenant = (tn.name || '').trim().toLowerCase();
-          
-          (rents || []).forEach((r) => {
-             if (r.date && r.date < targetDateStr) {
-                if ((r.room || '').trim().toLowerCase() === rRoom && (r.tenant || '').trim().toLowerCase() === rTenant) {
-                   priorRentSum += (r.rent || 0);
-                   priorPaidSum += (r.paid || 0);
-                }
-             }
-          });
-          const prevDues = priorRentSum - priorPaidSum;
-          estDue += prevDues;
+      });
 
-          if (estDue > 0) {
-            items.push({
-              tenant: tn,
-              room: matchedRoom,
-              estimatedDue: estDue,
-              hasRecord: false,
-            });
-          }
-        }
+      return items;
+    }
+
+    (tenants || []).forEach((tn) => {
+      if (!tn) return;
+      const roomNoTrim = (tn.room || '').trim();
+      const roomKey = roomNoTrim.toLowerCase();
+      const matchedRoom = (rooms || []).find((r) => r && (r.roomNo || '').trim().toLowerCase() === roomKey);
+
+      const summary = calculateTenantMonthSummary({
+        rents: rents || [],
+        room: matchedRoom,
+        roomNo: roomNoTrim,
+        tenantName: tn.name || '',
+        targetYear: selectedYear,
+        targetMonth: selectedMonth,
+      });
+
+      if (summary.isVacant) return;
+
+      if (summary.dueAmount > 0) {
+        items.push({
+          tenant: tn,
+          room: matchedRoom,
+          estimatedDue: summary.dueAmount,
+          hasRecord: summary.hasRecord,
+          rentRecordId: summary.latestRecord?.id,
+        });
       }
     });
 

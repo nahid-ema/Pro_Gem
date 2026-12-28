@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Room, Tenant, RentRecord, Language } from '../types';
 import { getTranslation } from '../data/translations';
+import { calculateTenantMonthSummary } from '../lib/dueCalculator';
 
 interface BatchRentChecklistModalProps {
   isOpen: boolean;
@@ -80,73 +81,34 @@ export const BatchRentChecklistModal: React.FC<BatchRentChecklistModalProps> = (
 
   // Build checklist rows
   const checklistRows = useMemo(() => {
-    const targetPeriodStart = `${currentEvalYear}-${currentEvalMonth}-01`;
-
     return tenants.map((tenant) => {
       const tenantRoomKey = String(tenant.room).trim().toLowerCase();
-      const tenantNameKey = String(tenant.name).trim().toLowerCase();
-
       const room = rooms.find(
         (r) => String(r.roomNo).trim().toLowerCase() === tenantRoomKey
       );
 
-      const baseRent = room ? room.rentAmount || 0 : 0;
-      const gasBill = room ? room.gasBill || 0 : 0;
-      const waterBill = room ? room.waterBill || 0 : 0;
-      const wasteBill = room ? room.wasteBill || 0 : 0;
-      const monthlyTotal = baseRent + gasBill + waterBill + wasteBill;
-
-      // Find if this tenant/room already has a rent record for this year & month
-      const currentPeriodRecord = rents.find((r) => {
-        if (!r || !r.date) return false;
-        const matchesRoom = String(r.room).trim().toLowerCase() === tenantRoomKey;
-        const matchesTenant = String(r.tenant).trim().toLowerCase() === tenantNameKey;
-        if (!matchesRoom && !matchesTenant) return false;
-
-        const [rYear, rMonth] = r.date.split('-');
-        return rYear === currentEvalYear && parseInt(rMonth || '0', 10) === parseInt(currentEvalMonth, 10);
+      const summary = calculateTenantMonthSummary({
+        rents,
+        room,
+        roomNo: tenant.room,
+        tenantName: tenant.name,
+        targetYear: currentEvalYear,
+        targetMonth: currentEvalMonth,
       });
 
-      const isVacant = Boolean(currentPeriodRecord?.isVacant);
-
-      // Prior balance before selected month
-      let priorRentSum = 0;
-      let priorPaidSum = 0;
-      rents.forEach((r) => {
-        if (!r || r.isVacant || !r.date) return;
-        if (r.date < targetPeriodStart) {
-          if (
-            String(r.room).trim().toLowerCase() === tenantRoomKey &&
-            String(r.tenant).trim().toLowerCase() === tenantNameKey
-          ) {
-            priorRentSum += r.rent || 0;
-            priorPaidSum += r.paid || 0;
-          }
-        }
-      });
-      const previousDue = currentPeriodRecord?.previousDue ?? (priorRentSum - priorPaidSum);
-
-      const basePackage = currentPeriodRecord ? currentPeriodRecord.rent : monthlyTotal;
-      const totalPayable = isVacant ? 0 : Math.max(0, basePackage + previousDue);
-      const paidAmount = isVacant ? 0 : currentPeriodRecord ? currentPeriodRecord.paid : 0;
-      const dueAmount = isVacant
-        ? 0
-        : currentPeriodRecord
-        ? currentPeriodRecord.due
-        : totalPayable;
-      const isPaid = !isVacant && (currentPeriodRecord ? currentPeriodRecord.due <= 0 : totalPayable <= 0);
+      const isPaid = !summary.isVacant && summary.dueAmount <= 0;
 
       return {
         tenant,
         room,
-        isVacant,
+        isVacant: summary.isVacant,
         isPaid,
-        basePackage,
-        previousDue,
-        payableAmount: totalPayable,
-        paidAmount,
-        dueAmount,
-        record: currentPeriodRecord || null,
+        basePackage: summary.basePackage,
+        previousDue: summary.previousDue,
+        payableAmount: summary.totalPayable,
+        paidAmount: summary.paidAmount,
+        dueAmount: summary.dueAmount,
+        record: summary.latestRecord,
       };
     });
   }, [tenants, rooms, rents, currentEvalYear, currentEvalMonth]);
